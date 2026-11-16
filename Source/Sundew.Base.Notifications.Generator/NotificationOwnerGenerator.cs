@@ -17,23 +17,16 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
 /// <summary>
-/// Implements <see cref="INotificationOwner"/> for partial classes.
+/// Implements <see cref="INotificationOwner.TargetSubscriptions"/> for partial classes that do not implement it themselves.
 /// </summary>
 /// <remarks>
-/// A partial class that lists <see cref="INotificationOwner"/> gets <see cref="INotificationOwner.TargetSubscriptions"/> generated unless it
-/// or a base class provides the property, and gets SubscribeTo methods generated unless it or a base class has a member of that name. The
-/// methods subscribe the class to an event source with the class as the owner, so that code inside the class subscribes without passing
-/// itself. They are protected, so that derived classes subscribe the same way, and private in a sealed class, where protected would warn.
+/// A partial class that lists <see cref="INotificationOwner"/>, directly or through a derived interface, gets the property generated unless
+/// the class or one of its base classes provides it. A class that only inherits the interface from a base class relies on that base class.
 /// </remarks>
 [Generator(LanguageNames.CSharp)]
 public sealed class NotificationOwnerGenerator : IIncrementalGenerator
 {
     private const string PropertyName = nameof(INotificationOwner.TargetSubscriptions);
-    private const string SubscribeToName = "SubscribeTo";
-    private const string ProtectedModifier = "protected";
-    private const string PrivateModifier = "private";
-    private const string EventTypeParameterName = "TEvent";
-    private const string SubscribedEventTypeParameterName = "TSubscribedEvent";
     private const string NewLine = "\r\n";
     private const string Indentation = "    ";
     private const string GlobalPrefix = "global::";
@@ -55,31 +48,11 @@ public sealed class NotificationOwnerGenerator : IIncrementalGenerator
     private const string ConstructionEnd = "();" + NewLine + NewLine;
     private const string InheritDoc = "/// <inheritdoc/>" + NewLine;
     private const string ExpressionBodyThis = " => this.";
-    private const string SubscriptionTypeName = "Subscription";
-    private const string NotifyTypeName = "INotify";
-    private const string NotifyAnyTypeName = "INotifyAny";
-    private const string CancellationTokenTypeName = GlobalPrefix + "System.Threading.CancellationToken";
-    private const string ValueTaskTypeName = GlobalPrefix + "System.Threading.Tasks.ValueTask";
-    private const string FuncTypeName = GlobalPrefix + "System.Func";
-    private const string HandlerName = "handler";
     private const char Space = ' ';
     private static readonly string InterfaceMetadataName = typeof(INotificationOwner).FullName!;
     private static readonly string InterfaceTypeName = GlobalPrefix + InterfaceMetadataName;
-    private static readonly string NotificationsNamespace = GlobalPrefix + typeof(INotificationOwner).Namespace + Dot;
     private static readonly string SubscriptionsTypeName = GlobalPrefix + typeof(Subscriptions).FullName;
     private static readonly string FieldName = char.ToLowerInvariant(PropertyName[0]) + PropertyName.Substring(1);
-
-    /// <summary>
-    /// The handler shapes that get a SubscribeTo overload: the handler parameters, with {0} for the event type and {1} for the subscription type,
-    /// and the lambda that adapts such a handler to the full shape, or null for the full shape itself.
-    /// </summary>
-    private static readonly (string Parameters, string? Adapter)[] HandlerShapes =
-    [
-        ("{0}, {1}, " + CancellationTokenTypeName, null),
-        ("{0}, " + CancellationTokenTypeName, "(@event, _, cancellationToken) => " + HandlerName + "(@event, cancellationToken)"),
-        ("{0}, {1}", "(@event, subscription, _) => " + HandlerName + "(@event, subscription)"),
-        ("{0}", "(@event, _, _) => " + HandlerName + "(@event)"),
-    ];
 
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -109,18 +82,13 @@ public sealed class NotificationOwnerGenerator : IIncrementalGenerator
         }
 
         var propertySymbol = interfaceSymbol.GetMembers(PropertyName).OfType<IPropertySymbol>().FirstOrDefault();
-        if (propertySymbol is null)
+        if (propertySymbol is null || typeSymbol.FindImplementationForInterfaceMember(propertySymbol) is not null)
         {
             return null;
         }
 
-        // What a base class gets generated is not visible here, so a base class that would generate counts as providing both members.
-        var generatingBases = BaseTypes(typeSymbol).Where(x => ListsInterface(x, interfaceSymbol) && Chain(x).All(IsPartial)).ToList();
-        var generateTargetSubscriptions = typeSymbol.FindImplementationForInterfaceMember(propertySymbol) is null && generatingBases.Count == 0;
-        var generateSubscribeTo = typeSymbol.GetMembers(SubscribeToName).Length == 0
-            && !BaseTypes(typeSymbol).Any(x => x.GetMembers(SubscribeToName).Any(member => member.DeclaredAccessibility != Accessibility.Private))
-            && !generatingBases.Any(x => x.GetMembers(SubscribeToName).Length == 0);
-        if (!generateTargetSubscriptions && !generateSubscribeTo)
+        // What a base class gets generated is not visible here, so a partial base class that lists the interface counts as providing the property.
+        if (BaseTypes(typeSymbol).Any(x => ListsInterface(x, interfaceSymbol) && Chain(x).All(IsPartial)))
         {
             return null;
         }
@@ -135,26 +103,13 @@ public sealed class NotificationOwnerGenerator : IIncrementalGenerator
         var chain = Chain(typeSymbol);
         if (!chain.All(IsPartial))
         {
-            // The SubscribeTo methods are a convenience, so a class that only misses those is left alone.
-            return generateTargetSubscriptions
-                ? new CandidateResult(null, Diagnostic.Create(Diagnostics.NotPartial, declaration.Identifier.GetLocation(), typeSymbol.ToDisplayString()))
-                : null;
+            return new CandidateResult(null, Diagnostic.Create(Diagnostics.NotPartial, declaration.Identifier.GetLocation(), typeSymbol.ToDisplayString()));
         }
 
-        var typeParameterNames = new HashSet<string>(chain.SelectMany(x => x.TypeParameters).Select(x => x.Name));
         var declarations = string.Join(NewLine, chain.Select(x => PartialKeyword + (x.IsRecord ? RecordKeyword : ClassKeyword) + x.Name + TypeParameters(x)));
         var @namespace = typeSymbol.ContainingNamespace.IsGlobalNamespace ? string.Empty : typeSymbol.ContainingNamespace.ToDisplayString();
-        var hintName = (@namespace.Length == 0 ? string.Empty : @namespace + Dot) + string.Join(Dot, chain.Select(x => x.MetadataName)) + Dot + nameof(INotificationOwner) + GeneratedFileExtension;
-        return new CandidateResult(
-            new NotificationOwnerModel(
-                hintName,
-                @namespace,
-                declarations,
-                generateTargetSubscriptions,
-                generateSubscribeTo ? (typeSymbol.IsSealed ? PrivateModifier : ProtectedModifier) : null,
-                Unique(EventTypeParameterName, typeParameterNames),
-                Unique(SubscribedEventTypeParameterName, typeParameterNames)),
-            null);
+        var hintName = (@namespace.Length == 0 ? string.Empty : @namespace + Dot) + string.Join(Dot, chain.Select(x => x.MetadataName)) + Dot + PropertyName + GeneratedFileExtension;
+        return new CandidateResult(new NotificationOwnerModel(hintName, @namespace, declarations), null);
     }
 
     private static bool ListsInterface(INamedTypeSymbol typeSymbol, INamedTypeSymbol interfaceSymbol)
@@ -199,17 +154,6 @@ public sealed class NotificationOwnerGenerator : IIncrementalGenerator
             : TypeParametersStart + string.Join(TypeParameterSeparator, typeSymbol.TypeParameters.Select(x => x.Name)) + TypeParametersEnd;
     }
 
-    private static string Unique(string name, HashSet<string> taken)
-    {
-        var candidate = name;
-        for (var i = 1; taken.Contains(candidate); i++)
-        {
-            candidate = name + i;
-        }
-
-        return candidate;
-    }
-
     private static void Emit(SourceProductionContext productionContext, CandidateResult result)
     {
         if (result.Diagnostic is not null)
@@ -235,18 +179,9 @@ public sealed class NotificationOwnerGenerator : IIncrementalGenerator
             indent += Indentation;
         }
 
-        if (model.GenerateTargetSubscriptions)
-        {
-            builder.Append(indent).Append(PrivateReadonly).Append(SubscriptionsTypeName).Append(Space).Append(FieldName).Append(NewAssignment).Append(SubscriptionsTypeName).Append(ConstructionEnd);
-            builder.Append(indent).Append(InheritDoc);
-            builder.Append(indent).Append(SubscriptionsTypeName).Append(Space).Append(InterfaceTypeName).Append(Dot).Append(PropertyName).Append(ExpressionBodyThis).Append(FieldName).Append(StatementEnd);
-        }
-
-        if (model.SubscribeToModifier is not null)
-        {
-            AppendSubscribeTo(builder, indent, model, model.GenerateTargetSubscriptions);
-        }
-
+        builder.Append(indent).Append(PrivateReadonly).Append(SubscriptionsTypeName).Append(Space).Append(FieldName).Append(NewAssignment).Append(SubscriptionsTypeName).Append(ConstructionEnd);
+        builder.Append(indent).Append(InheritDoc);
+        builder.Append(indent).Append(SubscriptionsTypeName).Append(Space).Append(InterfaceTypeName).Append(Dot).Append(PropertyName).Append(ExpressionBodyThis).Append(FieldName).Append(StatementEnd);
         for (var i = declarations.Length - 1; i >= 0; i--)
         {
             indent = indent.Substring(Indentation.Length);
@@ -254,68 +189,6 @@ public sealed class NotificationOwnerGenerator : IIncrementalGenerator
         }
 
         productionContext.AddSource(model.HintName, SourceText.From(builder.ToString(), Encoding.UTF8));
-    }
-
-    private static void AppendSubscribeTo(StringBuilder builder, string indent, NotificationOwnerModel model, bool separate)
-    {
-        var subscriptionType = NotificationsNamespace + SubscriptionTypeName;
-        var tEvent = model.EventTypeParameter;
-        var tSubscribedEvent = model.SubscribedEventTypeParameter;
-        foreach (var (parameters, adapter) in HandlerShapes)
-        {
-            var handlerType = FuncTypeName + TypeParametersStart + string.Format(parameters, tEvent, subscriptionType) + TypeParameterSeparator + ValueTaskTypeName + TypeParametersEnd;
-            var member =
-                $$"""
-                /// <summary>
-                /// Subscribes this notification owner to the specified event source.
-                /// </summary>
-                /// <typeparam name="{{tEvent}}">The type of event.</typeparam>
-                /// <param name="notify">The event source.</param>
-                /// <param name="{{HandlerName}}">The handler.</param>
-                /// <returns>A subscription, owned by this notification owner.</returns>
-                {{model.SubscribeToModifier}} {{subscriptionType}} {{SubscribeToName}}<{{tEvent}}>({{NotificationsNamespace}}{{NotifyTypeName}}<{{tEvent}}> notify, {{handlerType}} {{HandlerName}})
-                {
-                    return notify.Subscribe({{adapter ?? HandlerName}}, this);
-                }
-                """;
-            AppendMember(builder, indent, separate, member);
-            separate = true;
-        }
-
-        foreach (var (parameters, adapter) in HandlerShapes)
-        {
-            var handlerType = FuncTypeName + TypeParametersStart + string.Format(parameters, tSubscribedEvent, subscriptionType) + TypeParameterSeparator + ValueTaskTypeName + TypeParametersEnd;
-            var member =
-                $$"""
-                /// <summary>
-                /// Subscribes this notification owner to events of the subscribed type from the specified event source.
-                /// </summary>
-                /// <typeparam name="{{tEvent}}">The type of event.</typeparam>
-                /// <typeparam name="{{tSubscribedEvent}}">The subscribed event type.</typeparam>
-                /// <param name="notifyAny">The event source.</param>
-                /// <param name="{{HandlerName}}">The handler.</param>
-                /// <returns>A subscription, owned by this notification owner.</returns>
-                {{model.SubscribeToModifier}} {{subscriptionType}} {{SubscribeToName}}<{{tEvent}}, {{tSubscribedEvent}}>({{NotificationsNamespace}}{{NotifyAnyTypeName}}<{{tEvent}}> notifyAny, {{handlerType}} {{HandlerName}})
-                    where {{tSubscribedEvent}} : {{tEvent}}
-                {
-                    return notifyAny.Subscribe<{{tSubscribedEvent}}>({{adapter ?? HandlerName}}, this);
-                }
-                """;
-            AppendMember(builder, indent, true, member);
-        }
-    }
-
-    private static void AppendMember(StringBuilder builder, string indent, bool separate, string member)
-    {
-        if (separate)
-        {
-            builder.Append(NewLine);
-        }
-
-        foreach (var line in member.Split('\n'))
-        {
-            builder.Append(indent).Append(line.TrimEnd('\r')).Append(NewLine);
-        }
     }
 
     private sealed record CandidateResult(NotificationOwnerModel? Model, Diagnostic? Diagnostic);

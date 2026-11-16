@@ -81,14 +81,14 @@ public abstract partial record CancelledPerson : IMigratable<CancelledPerson, __
 
     public sealed partial record V3(string Name, string LastName, int Age) : CancelledPerson;
 
-    public static async ValueTask<MigrationResult<CancelledPerson>> Migrate(CancelledPerson person, __ valueProvider, CancellationToken cancellationToken)
+    public static async ValueTask<MigrationResult<CancelledPerson>> Migrate(CancelledPerson migratable, __ valueProvider, CancellationToken cancellationToken)
     {
-        if (person is V2)
+        if (migratable is V2)
         {
             await Task.Delay(20000, cancellationToken).ConfigureAwait(false);
         }
 
-        return person switch
+        return migratable switch
         {
             V1 v1 => new MigrationResult<CancelledPerson>(MigrationOutcome.Migrated, new V2(v1.Name, string.Empty)),
             V2 v2 => new MigrationResult<CancelledPerson>(MigrationOutcome.Migrated, new V3(v2.Name, v2.LastName, 0)),

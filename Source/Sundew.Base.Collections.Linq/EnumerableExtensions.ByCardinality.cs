@@ -10,9 +10,9 @@ namespace Sundew.Base.Collections.Linq;
 using System.Collections.Generic;
 using System.Linq;
 
-/// <summary>
-/// Extends arrays with easy to use methods.
-/// </summary>
+/// <content>
+/// Contains the ByCardinality extension method.
+/// </content>
 public static partial class EnumerableExtensions
 {
     /// <summary>

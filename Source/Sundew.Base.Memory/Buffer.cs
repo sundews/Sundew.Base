@@ -87,7 +87,11 @@ public class Buffer<TItem> : IBufferInternal<TItem>
     /// </value>
     public int StartIndex
     {
-        get => this.startIndex;
+        get
+        {
+            return this.startIndex;
+        }
+
         private set
         {
             if (this.startIndex == -1 || this.startIndex > value)
@@ -125,7 +129,11 @@ public class Buffer<TItem> : IBufferInternal<TItem>
     /// </value>
     public int Position
     {
-        get => this.position;
+        get
+        {
+            return this.position;
+        }
+
         private set
         {
             this.ProposeBounds(this.position, this.startIndex == -1 ? value : value - this.startIndex);
@@ -413,17 +421,17 @@ public class Buffer<TItem> : IBufferInternal<TItem>
     /// Slices the specified start index.
     /// </summary>
     /// <param name="startIndex">The start index.</param>
-    /// <param name="length">The length.</param>
+    /// <param name="capacity">The capacity.</param>
     /// <returns>A sliced buffer.</returns>
-    public IBuffer<TItem> Slice(int startIndex, int length)
+    public IBuffer<TItem> Slice(int startIndex, int capacity)
     {
         VerifyIndex(startIndex);
-        var sliceInterval = Interval.FromMinAndLength(startIndex, length);
+        var sliceInterval = Interval.FromMinAndLength(startIndex, capacity);
         var bufferInterval = Interval.FromMinAndLength(this.StartIndex, this.Length);
         this.EnsureCapacity(sliceInterval.Max);
         var sliceLength = sliceInterval.Overlaps(bufferInterval) ? Math.Max(0, Math.Min(bufferInterval.Max, sliceInterval.Max) - startIndex) : 0;
         this.ProposeBounds(startIndex, bufferInterval.Max);
-        var bufferSlice = new BufferSlice<TItem>(this, startIndex, length, sliceLength);
+        var bufferSlice = new BufferSlice<TItem>(this, startIndex, capacity, sliceLength);
         if (this.lastBufferSlice == null ||
             this.lastBufferSlice.StartIndex + this.lastBufferSlice.Capacity < bufferSlice.StartIndex + bufferSlice.Capacity)
         {

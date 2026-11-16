@@ -14,26 +14,9 @@ using System.Collections.Generic;
 /// Represents an <see cref="IEnumerable{T}"/> with multiple items.
 /// </summary>
 /// <typeparam name="TItem">The item type.</typeparam>
-#if NETSTANDARD2_0_OR_GREATER || NET6_0_OR_GREATER
-public sealed partial record Multiple<TItem> : ListCardinality<TItem>, IEnumerable<TItem>
-#else
-public sealed partial class Multiple<TItem> : ListCardinality<TItem>, IEnumerable<TItem>
-#endif
+/// <param name="Items">The items.</param>
+public readonly record struct Multiple<TItem>(IEnumerable<TItem> Items) : IEnumerable<TItem>
 {
-    /// <summary>
-    /// Initializes a new instance of the <see cref="Multiple{TItem}"/> class.
-    /// </summary>
-    /// <param name="items">The items.</param>
-    public Multiple(IEnumerable<TItem> items)
-    {
-        this.Items = items;
-    }
-
-    /// <summary>
-    /// Gets the items.
-    /// </summary>
-    public IEnumerable<TItem> Items { get; }
-
     /// <summary>
     /// Gets the enumerator.
     /// </summary>

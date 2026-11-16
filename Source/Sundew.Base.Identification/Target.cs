@@ -23,43 +23,43 @@ public sealed record Target(Source Source, Path? Path) : IParsable<Target>
     /// <summary>
     /// Parses the specified input string into an instance of the <see cref="ComplexValue"/> type.
     /// </summary>
-    /// <param name="inputTarget">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="Target"/>> type.</param>
-    /// <param name="formatProvider">The format formatProvider.</param>
+    /// <param name="s">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="Target"/>> type.</param>
+    /// <param name="provider">The format provider.</param>
     /// <returns>An instance of ValueId that represents the parsed value from the input string.</returns>
     /// <exception cref="FormatException">Thrown if the input string is not in a valid format for the <see cref="Target"/>> type.</exception>
-    public static Target Parse(string inputTarget, IFormatProvider? formatProvider)
+    public static Target Parse(string s, IFormatProvider? provider)
     {
-        if (TryParse(inputTarget, formatProvider, out var result))
+        if (TryParse(s, provider, out var result))
         {
             return result;
         }
 
-        throw new FormatException($"The string: {inputTarget} is not a valid {nameof(Target)}");
+        throw new FormatException($"The string: {s} is not a valid {nameof(Target)}");
     }
 
     /// <summary>
     /// Tries to parse the specified input string into an instance of the <see cref="ComplexValue"/> type.
     /// </summary>
-    /// <param name="inputTarget">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="Target"/>> type.</param>
-    /// <param name="formatProvider">The format provider.</param>
+    /// <param name="s">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="Target"/>> type.</param>
+    /// <param name="provider">The format provider.</param>
     /// <param name="result">The result.</param>
     /// <returns><c>true</c> if parsing was successful, otherwise <c>false</c>.</returns>
-    public static bool TryParse([NotNullWhen(true)] string? inputTarget, IFormatProvider? formatProvider, [MaybeNullWhen(false)] out Target result)
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, [MaybeNullWhen(false)] out Target result)
     {
-        if (inputTarget.HasValue)
+        if (s.HasValue)
         {
-            var argumentsSeparatorIndex = inputTarget.IndexOf(Path.Separator);
+            var argumentsSeparatorIndex = s.IndexOf(Path.Separator);
             if (argumentsSeparatorIndex > -1)
             {
-                var targetString = inputTarget.Substring(0, argumentsSeparatorIndex);
-                var argumentsString = inputTarget.Substring(argumentsSeparatorIndex + 1);
-                if (Source.TryParse(targetString, formatProvider, out var entry) /* && Path.TryParse(argumentsString, formatProvider, out var path)*/)
+                var targetString = s.Substring(0, argumentsSeparatorIndex);
+                var argumentsString = s.Substring(argumentsSeparatorIndex + 1);
+                if (Source.TryParse(targetString, provider, out var entry) /* && Path.TryParse(argumentsString, provider, out var path)*/)
                 {
                     result = new Target(entry, null);
                     return true;
                 }
             }
-            else if (Source.TryParse(inputTarget, formatProvider, out var entry))
+            else if (Source.TryParse(s, provider, out var entry))
             {
                 result = new Target(entry, null);
                 return true;

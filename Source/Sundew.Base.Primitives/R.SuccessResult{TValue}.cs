@@ -11,9 +11,9 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
-/// <summary>
-/// Factory class for creating results.
-/// </summary>
+/// <content>
+/// Contains the <see cref="SuccessResult{TSuccess}"/> type.
+/// </content>
 public partial class R
 {
     /// <summary>

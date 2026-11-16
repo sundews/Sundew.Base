@@ -11,9 +11,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-/// <summary>
-/// Extends the generic IEnumerable interface with functions.
-/// </summary>
+/// <content>
+/// Contains the WhereNotDefault and WhereNotNull extension methods.
+/// </content>
 public static partial class EnumerableExtensions
 {
     /// <summary>

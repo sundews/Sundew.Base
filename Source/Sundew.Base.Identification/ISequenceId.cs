@@ -22,7 +22,7 @@ public interface ISequenceId<TId>
     /// <summary>
     /// Creates an Id.
     /// </summary>
-    /// <param name="id">The id.</param>
+    /// <param name="number">The number.</param>
     /// <returns>The new id.</returns>
-    static abstract TId Create(uint id);
+    static abstract TId Create(uint number);
 }

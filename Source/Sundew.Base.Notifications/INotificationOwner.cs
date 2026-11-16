@@ -16,8 +16,7 @@ namespace Sundew.Base.Notifications;
 /// for an event that does not keep its subscribers alive: such a subscription ends when the <see cref="TargetSubscriptions"/> become
 /// unreachable, or when it is unsubscribed, and nothing needs to be disposed for that to happen. An owner whose <see cref="TargetSubscriptions"/>
 /// serve no other purpose controls the lifetime of its subscriptions explicitly.
-/// The source generator shipped with this package implements <see cref="TargetSubscriptions"/> for partial classes, and adds protected
-/// SubscribeTo methods to them, which subscribe the owner to an INotify or INotifyAny event source without passing the owner along.
+/// The source generator shipped with this package implements <see cref="TargetSubscriptions"/> for partial classes.
 /// </remarks>
 public interface INotificationOwner
 {

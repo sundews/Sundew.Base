@@ -12,9 +12,9 @@ using System.Collections;
 using System.Collections.Generic;
 using Sundew.Base.Memory;
 
-/// <summary>
-/// Extends arrays with easy to use methods.
-/// </summary>
+/// <content>
+/// Contains the AllOrFailed extension methods.
+/// </content>
 public static partial class EnumerableExtensions
 {
     /// <summary>

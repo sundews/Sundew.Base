@@ -239,9 +239,9 @@ internal static class TargetEvaluator
                 case Multiple<MemberInfo> multiple:
                     var valueIds = segment.Arguments?.Items ?? [];
                     var methodInfo = multiple.Items.OfType<MethodInfo>()
-                        .Select(methodInfo => (methodInfo, parameters: methodInfo.GetParameters()))
-                        .Where(x => x.parameters.Length == valueIds.Count)
-                        .FirstOrDefault(x => IsMatch(x.parameters, valueIds)).methodInfo;
+                        .Select(methodInfo => (methodInfo, Parameters: methodInfo.GetParameters()))
+                        .Where(x => x.Parameters.Length == valueIds.Count)
+                        .FirstOrDefault(x => IsMatch(x.Parameters, valueIds)).methodInfo;
                     memberInfo = methodInfo;
                     if (methodInfo.HasValue)
                     {

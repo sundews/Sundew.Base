@@ -364,21 +364,21 @@ public partial class DelegateNotificationOwner : INotificationOwner
 {
     public DelegateNotificationOwner(DelegateEventSource eventSource)
     {
-        this.ConcreteEvent1Subscription = this.SubscribeTo(
-            eventSource,
+        this.ConcreteEvent1Subscription = eventSource.Subscribe(
             (ConcreteEvent1 event1, CancellationToken token) =>
             {
                 this.Event1Received.Set();
                 return ValueTask.CompletedTask;
-            });
+            },
+            this);
 
-        this.ConcreteEvent2Subscription = this.SubscribeTo(
-            eventSource,
+        this.ConcreteEvent2Subscription = eventSource.Subscribe(
             (ConcreteEvent2 event2, CancellationToken token) =>
             {
                 this.Event2Received.Set();
                 return ValueTask.CompletedTask;
-            });
+            },
+            this);
     }
 
     public Subscription ConcreteEvent1Subscription { get; }
@@ -402,21 +402,21 @@ public partial class MultipleDelegateNotificationOwner : INotificationOwner
 
     public MultipleDelegateNotificationOwner(DelegateEventSource eventSource1, DelegateEventSource eventSource2)
     {
-        this.concreteEvent1Subscription = this.SubscribeTo(
-            eventSource1,
+        this.concreteEvent1Subscription = eventSource1.Subscribe(
             (ConcreteEvent1 event1, CancellationToken token) =>
             {
                 this.Event1Received.Set();
                 return ValueTask.CompletedTask;
-            });
+            },
+            this);
 
-        this.concreteEvent2Subscription = this.SubscribeTo(
-            eventSource2,
+        this.concreteEvent2Subscription = eventSource2.Subscribe(
             (ConcreteEvent2 event2, CancellationToken token) =>
             {
                 this.Event2Received.Set();
                 return ValueTask.CompletedTask;
-            });
+            },
+            this);
     }
 
     public AutoResetEventAsync Event1Received { get; } = new AutoResetEventAsync();

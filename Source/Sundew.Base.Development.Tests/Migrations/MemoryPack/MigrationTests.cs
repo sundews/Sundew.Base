@@ -110,9 +110,9 @@ public abstract partial record PersonDto : IMigratable<PersonDto, IPersonValuePr
     [MemoryPackable]
     public sealed partial record V2(string Name, string LastName, Address.V1? Address) : PersonDto;
 
-    public static async ValueTask<MigrationResult<PersonDto>> Migrate(PersonDto personDto, IPersonValueProvider valueProvider, CancellationToken cancellationToken)
+    public static async ValueTask<MigrationResult<PersonDto>> Migrate(PersonDto migratable, IPersonValueProvider valueProvider, CancellationToken cancellationToken)
     {
-        return personDto switch
+        return migratable switch
         {
             V1 v1 => new MigrationResult<PersonDto>(MigrationOutcome.Migrated, new V2(v1.Name, valueProvider.GetDefaultLastName(), await valueProvider.GetAddressV1(v1.Name, valueProvider.GetDefaultLastName()))),
             V2 v2 => new MigrationResult<PersonDto>(MigrationOutcome.Migrated, new Person(v2.Name, v2.LastName, valueProvider.GetDefaultAge(), await valueProvider.GetAddressV2(v2.Address, v2.Name, v2.LastName))),

@@ -30,7 +30,11 @@ public class ConcurrentList<TItem> : IList<TItem>, IReadOnlyList<TItem>
     /// <inheritdoc/>
     public TItem this[int index]
     {
-        get => this.inner[index];
+        get
+        {
+            return this.inner[index];
+        }
+
         set
         {
             ImmutableList<TItem> oldList, newList;

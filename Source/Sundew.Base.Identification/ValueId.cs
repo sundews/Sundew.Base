@@ -23,6 +23,51 @@ using Sundew.Base.Identification.Parsing;
 public sealed record ValueId(string? Metadata, IValue Value)
 {
     /// <summary>
+    /// Creates an <see cref="ComplexValue"/> from the specified builder func.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the value.</typeparam>
+    /// <param name="value">The value.</param>
+    /// <param name="valueIdFunc">The value id func.</param>
+    /// <returns>A new <see cref="ComplexValue"/>.</returns>
+    public static ValueId From<TValue>(TValue value, Action<TValue, ValueIdBuilder> valueIdFunc)
+    {
+        var valueIdBuilder = new ValueIdBuilder(value?.GetType() ?? typeof(TValue));
+        valueIdFunc(value, valueIdBuilder);
+        return valueIdBuilder.Build();
+    }
+
+    /// <summary>
+    /// Parses the specified input string into an instance of the <see cref="ValueId"/> type.
+    /// </summary>
+    /// <param name="inputArg">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="ValueId"/>> type.</param>
+    /// <param name="provider">The format provider.</param>
+    /// <returns>An instance of ValueId that represents the parsed value from the input string.</returns>
+    /// <exception cref="FormatException">Thrown if the input string is not in a valid format for the <see cref="ValueId"/>> type.</exception>
+    public static ValueId Parse(string inputArg, IFormatProvider? provider)
+    {
+        if (TryParse(inputArg, provider, out var result))
+        {
+            return result;
+        }
+
+        throw new FormatException($"The string: {inputArg} is not a valid {nameof(ValueId)}.");
+    }
+
+    /// <summary>
+    /// Tries to parse the specified input string into an instance of the <see cref="ValueId"/>> type.
+    /// </summary>
+    /// <param name="inputArg">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="ValueId"/>> type.</param>
+    /// <param name="formatProvider">The format provider.</param>
+    /// <param name="result">The result.</param>
+    /// <returns><c>true</c> if parsing was successful, otherwise <c>false</c>.</returns>
+    public static bool TryParse([NotNullWhen(true)] string? inputArg, IFormatProvider? formatProvider, [MaybeNullWhen(false)] out ValueId result)
+    {
+        var valueIdResult = IdRouteParser.ParseValueId(inputArg, formatProvider);
+        result = valueIdResult.Value;
+        return valueIdResult.IsSuccess;
+    }
+
+    /// <summary>
     /// Gets the type of the source.
     /// </summary>
     /// <returns>A result containing the type is successful.</returns>
@@ -74,51 +119,6 @@ public sealed record ValueId(string? Metadata, IValue Value)
         }
 
         this.Value.AppendInto(stringBuilder, formatProvider, appendOptions with { IsRoot = false });
-    }
-
-    /// <summary>
-    /// Creates an <see cref="ComplexValue"/> from the specified builder func.
-    /// </summary>
-    /// <typeparam name="TValue">The type of the value.</typeparam>
-    /// <param name="value">The value.</param>
-    /// <param name="valueIdFunc">The value id func.</param>
-    /// <returns>A new <see cref="ComplexValue"/>.</returns>
-    public static ValueId From<TValue>(TValue value, Action<TValue, ValueIdBuilder> valueIdFunc)
-    {
-        var valueIdBuilder = new ValueIdBuilder(value?.GetType() ?? typeof(TValue));
-        valueIdFunc(value, valueIdBuilder);
-        return valueIdBuilder.Build();
-    }
-
-    /// <summary>
-    /// Parses the specified input string into an instance of the <see cref="ValueId"/> type.
-    /// </summary>
-    /// <param name="inputArg">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="ValueId"/>> type.</param>
-    /// <param name="provider">The format provider.</param>
-    /// <returns>An instance of ValueId that represents the parsed value from the input string.</returns>
-    /// <exception cref="FormatException">Thrown if the input string is not in a valid format for the <see cref="ValueId"/>> type.</exception>
-    public static ValueId Parse(string inputArg, IFormatProvider? provider)
-    {
-        if (TryParse(inputArg, provider, out var result))
-        {
-            return result;
-        }
-
-        throw new FormatException($"The string: {inputArg} is not a valid {nameof(ValueId)}.");
-    }
-
-    /// <summary>
-    /// Tries to parse the specified input string into an instance of the <see cref="ValueId"/>> type.
-    /// </summary>
-    /// <param name="inputArg">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="ValueId"/>> type.</param>
-    /// <param name="formatProvider">The format provider.</param>
-    /// <param name="result">The result.</param>
-    /// <returns><c>true</c> if parsing was successful, otherwise <c>false</c>.</returns>
-    public static bool TryParse([NotNullWhen(true)] string? inputArg, IFormatProvider? formatProvider, [MaybeNullWhen(false)] out ValueId result)
-    {
-        var valueIdResult = IdRouteParser.ParseValueId(inputArg, formatProvider);
-        result = valueIdResult.Value;
-        return valueIdResult.IsSuccess;
     }
 
     /// <summary>

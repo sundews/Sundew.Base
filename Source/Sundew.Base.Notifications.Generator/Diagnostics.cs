@@ -16,7 +16,6 @@ internal static class Diagnostics
 {
     /// <summary>
     /// Reported when a class implements <see cref="INotificationOwner"/> without <see cref="INotificationOwner.TargetSubscriptions"/>, but is not partial, so nothing is generated for it.
-    /// A class that implements the property and only misses the SubscribeTo methods is not reported, since those are a convenience.
     /// Generating is optional, so this is informational: implementing the property by hand is just as valid.
     /// </summary>
     public static readonly DiagnosticDescriptor NotPartial = new(

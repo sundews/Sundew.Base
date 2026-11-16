@@ -20,9 +20,9 @@ public abstract class ResetEventAsync
 #pragma warning disable SA1401
     // ReSharper disable InconsistentNaming
 #if NET9_0_OR_GREATER
-    private protected readonly Lock lockObject = new();
+    private protected readonly Lock LockObject = new();
 #else
-    private protected readonly object lockObject = new();
+    private protected readonly object LockObject = new();
 #endif
 #pragma warning disable SA1306
     private protected bool privateIsSet;
@@ -57,7 +57,7 @@ public abstract class ResetEventAsync
     {
         get
         {
-            lock (this.lockObject)
+            lock (this.LockObject)
             {
                 return this.privateIsSet;
             }
@@ -69,7 +69,7 @@ public abstract class ResetEventAsync
     /// </summary>
     public void Reset()
     {
-        lock (this.lockObject)
+        lock (this.LockObject)
         {
             this.privateIsSet = false;
         }
@@ -156,7 +156,7 @@ public abstract class ResetEventAsync
     /// <returns>A task with a boolean result indicating whether the signal was received.</returns>
     public Task<bool> WaitAsync(Cancellation cancellation)
     {
-        lock (this.lockObject)
+        lock (this.LockObject)
         {
             if (this.privateIsSet)
             {

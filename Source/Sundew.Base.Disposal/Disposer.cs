@@ -93,11 +93,11 @@ public abstract class Disposer : IEquatable<Disposer>
     /// <summary>
     /// Checks this instance for equality against the other.
     /// </summary>
-    /// <param name="other">The other.</param>
+    /// <param name="obj">The other.</param>
     /// <returns><c>true</c>, if the two instances are equal, otherwise <c>false</c>.</returns>
-    public override bool Equals(object? other)
+    public override bool Equals(object? obj)
     {
-        return ReferenceEquals(this, other) || (other is Disposer otherDisposer && this.Equals(otherDisposer));
+        return ReferenceEquals(this, obj) || (obj is Disposer otherDisposer && this.Equals(otherDisposer));
     }
 
     /// <summary>

@@ -50,9 +50,9 @@ public class DeserializationTests
 [DiscriminatedUnion]
 public abstract partial record PersonPastDto : IMigratable<PersonPastDto, __>
 {
-    public static ValueTask<MigrationResult<PersonPastDto>> Migrate(PersonPastDto personPastDto, __ valueProvider, CancellationToken cancellationToken)
+    public static ValueTask<MigrationResult<PersonPastDto>> Migrate(PersonPastDto migratable, __ valueProvider, CancellationToken cancellationToken)
     {
-        return personPastDto switch
+        return migratable switch
         {
             PersonPast person => ValueTask.FromResult(new MigrationResult<PersonPastDto>(MigrationOutcome.Migrated, person)),
         };

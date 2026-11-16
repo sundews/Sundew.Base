@@ -98,8 +98,8 @@ public class Migrator<TMigratable, TMigrated, TValueProvider>
         {
             var migrations = await migratables.SelectAsync(
                 parallelism,
-                async migratable => (migratable, result: await this.PrivateMigrate(migratable, enabler).ConfigureAwait(false)));
-            var result = migrations.AllOrFailed(x => x.result.IsSuccess ? Item.Pass(x.result.Value) : Item.Fail());
+                async migratable => (migratable, Result: await this.PrivateMigrate(migratable, enabler).ConfigureAwait(false)));
+            var result = migrations.AllOrFailed(x => x.Result.IsSuccess ? Item.Pass(x.Result.Value) : Item.Fail());
             return result.Map(x => (IReadOnlyList<TMigrated>)x.Items, x => new MigrationError<IEnumerable<TMigratable>>(cancellation.IsCancellationRequested, x.Items.Select(x => x.Item.migratable)));
         }
         catch (AggregateException aggregateException)

@@ -32,12 +32,14 @@ public interface IJob : IDisposable
     /// <summary>
     /// Starts the job.
     /// </summary>
+    /// <param name="cancellation">The cancellation.</param>
     /// <returns>The job start result.</returns>
     Task<JobStartResult> StartAsync(Cancellation cancellation = default);
 
     /// <summary>
     /// Starts the job.
     /// </summary>
+    /// <param name="cancellation">The cancellation.</param>
     /// <returns>The job start result.</returns>
     JobStartResult Start(Cancellation cancellation = default);
 
@@ -64,5 +66,6 @@ public interface IJob : IDisposable
     /// <summary>
     /// Waits for the job to finish.
     /// </summary>
+    /// <returns>A result containing the exception in case of an error.</returns>
     RoE<AggregateException> Wait();
 }

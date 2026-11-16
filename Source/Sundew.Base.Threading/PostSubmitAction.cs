@@ -12,8 +12,8 @@ using Sundew.DiscriminatedUnions;
 /// <summary>
 /// Represents an action that can be performed after a value as been submitted.
 /// </summary>
-/// <typeparam name="TValue">The type of value.</typeparam>
 /// <typeparam name="TParameter">The type of parameter.</typeparam>
+/// <typeparam name="TValue">The type of value.</typeparam>
 [DiscriminatedUnion]
 public abstract partial record PostSubmitAction<TParameter, TValue>
 {
@@ -31,6 +31,7 @@ public abstract partial record PostSubmitAction<TParameter, TValue>
     /// <summary>
     /// Represents a post apply action that triggers a refresh of the value, carrying associated information.
     /// </summary>
+    /// <param name="Parameter">The parameter to refresh with.</param>
     public sealed partial record Refresh(TParameter Parameter) : PostSubmitAction<TParameter, TValue>;
 
     /// <summary>
@@ -40,5 +41,6 @@ public abstract partial record PostSubmitAction<TParameter, TValue>
     /// idle, which can be useful for scenarios where changes should only take effect once activity has ceased. This
     /// type is typically used in data binding or update scenarios to optimize performance by deferring invalidation
     /// until the system is not busy.</remarks>
+    /// <param name="Parameter">The parameter to refresh with.</param>
     public sealed partial record RefreshOnIdle(TParameter Parameter) : PostSubmitAction<TParameter, TValue>;
 }

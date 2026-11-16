@@ -11,9 +11,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
-/// <summary>
-/// Extends the generic IEnumerable interface with functions.
-/// </summary>
+/// <content>
+/// Contains the OnlyOneOrDefault and TryGetOnlyOne extension methods.
+/// </content>
 public static partial class EnumerableExtensions
 {
     /// <summary>

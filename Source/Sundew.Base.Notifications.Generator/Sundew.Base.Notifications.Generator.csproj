@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <Description>Source generator for Sundew.Base.Notifications that implements INotificationOwner for partial classes: TargetSubscriptions, and protected SubscribeTo methods for subscribing without passing the owner.</Description>
+    <Description>Source generator for Sundew.Base.Notifications that implements INotificationOwner.TargetSubscriptions for partial classes.</Description>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <!-- Shipped inside the Sundew.Base.Notifications package as an analyzer, not as a package of its own. -->

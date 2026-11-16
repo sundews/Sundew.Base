@@ -329,11 +329,11 @@ public class IdTests
     {
         public ValueId Id => ValueId.From(this, (value, builder) => builder.Add(value.X).Add(value.Y));
 
-        public static Position From(Position position, ValueId valueId, IFormatProvider? formatProvider)
+        public static Position From(Position value, ValueId valueId, IFormatProvider? formatProvider)
         {
             return new Position(
-                valueId.GetScalar(position.X, formatProvider),
-                valueId.GetScalar(position.Y, formatProvider));
+                valueId.GetScalar(value.X, formatProvider),
+                valueId.GetScalar(value.Y, formatProvider));
         }
     }
 

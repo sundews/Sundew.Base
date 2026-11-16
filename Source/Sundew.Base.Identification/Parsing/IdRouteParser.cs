@@ -29,23 +29,27 @@ internal static class IdRouteParser
         var valueIdValueLexerRule = new RegexLexerRule<Tokens>(Tokens.ValueIdValue, new Regex(@"[^),\]&\#]+", RegexOptions.Compiled));
         var fragmentLexerRule = new RegexLexerRule<Tokens>(Tokens.Fragment, new Regex(@"[^),\]&]+", RegexOptions.Compiled));
         IdRouteLexer = new Lexer<Tokens>(
-            [sourceNameLexerRule,
-            sourcePathLexerRule,
-            sourceOriginLexerRule,
-            segmentNameLexerRule,
-            argumentNameLexerRule,
-            valueIdMetadataLexerRule,
-            valueIdValueLexerRule,
-            fragmentLexerRule]);
+            [
+                sourceNameLexerRule,
+                sourcePathLexerRule,
+                sourceOriginLexerRule,
+                segmentNameLexerRule,
+                argumentNameLexerRule,
+                valueIdMetadataLexerRule,
+                valueIdValueLexerRule,
+                fragmentLexerRule,
+            ]);
         IdLexer = new Lexer<Tokens>(
-        [sourceNameLexerRule,
-            sourcePathLexerRule,
-            sourceOriginLexerRule,
-            segmentNameLexerRule,
-            argumentNameLexerRule,
-            valueIdMetadataLexerRule,
-            valueIdValueLexerRule,
-            fragmentLexerRule]);
+            [
+                sourceNameLexerRule,
+                sourcePathLexerRule,
+                sourceOriginLexerRule,
+                segmentNameLexerRule,
+                argumentNameLexerRule,
+                valueIdMetadataLexerRule,
+                valueIdValueLexerRule,
+                fragmentLexerRule,
+            ]);
     }
 
     public static R<IdRoute, IIdRouteError> ParseIdRoute(string? input, IFormatProvider? formatProvider)

@@ -30,17 +30,17 @@ public class NaturalTextComparer : IComparer<string>
     /// <summary>
     /// Compares the two sides.
     /// </summary>
-    /// <param name="lhs">The lhs.</param>
-    /// <param name="rhs">The rhs.</param>
+    /// <param name="x">The lhs.</param>
+    /// <param name="y">The rhs.</param>
     /// <returns>A value indicating which side is considered the higher value.</returns>
-    public int Compare(string? lhs, string? rhs)
+    public int Compare(string? x, string? y)
     {
-        if (lhs == null)
+        if (x == null)
         {
-            return rhs == null ? 0 : -1;
+            return y == null ? 0 : -1;
         }
 
-        if (rhs == null)
+        if (y == null)
         {
             return 1;
         }
@@ -51,9 +51,9 @@ public class NaturalTextComparer : IComparer<string>
         // Digits are compared ordinally. If one operand is shorted than the other it is filled with leading zeros "0".
         // E.g. comparing 12 with 123, would do an ordinal comparison of 012 and 123.
         // We need to iterate the longest string because "0004" is numerically higher than "1"
-        var length = Math.Max(lhs.Length, rhs.Length);
-        var lhsSpan = lhs.AsSpan();
-        var rhsSpan = rhs.AsSpan();
+        var length = Math.Max(x.Length, y.Length);
+        var lhsSpan = x.AsSpan();
+        var rhsSpan = y.AsSpan();
         var lhsStart = 0;
         var rhsStart = 0;
         var lhsLength = 0;
@@ -61,14 +61,14 @@ public class NaturalTextComparer : IComparer<string>
 
         //// Check if first character is a digit.
         var lastLhsWasDigit = false;
-        if (lhs.Length > 0)
+        if (x.Length > 0)
         {
             lastLhsWasDigit = char.IsDigit(lhsSpan[0]);
             lhsLength = 1;
         }
 
         var lastRhsWasDigit = false;
-        if (rhs.Length > 0)
+        if (y.Length > 0)
         {
             lastRhsWasDigit = char.IsDigit(rhsSpan[0]);
             rhsLength = 1;
@@ -78,8 +78,8 @@ public class NaturalTextComparer : IComparer<string>
         for (int i = 1; i < length; i++)
         {
             // Figure out if we have a digit. If there are no more characters we take the last state
-            var lhsIsDigit = lhsStart + lhsLength < lhs.Length ? char.IsDigit(lhsSpan[i]) : lastLhsWasDigit;
-            var rhsIsDigit = rhsStart + rhsLength < rhs.Length ? char.IsDigit(rhsSpan[i]) : lastRhsWasDigit;
+            var lhsIsDigit = lhsStart + lhsLength < x.Length ? char.IsDigit(lhsSpan[i]) : lastLhsWasDigit;
+            var rhsIsDigit = rhsStart + rhsLength < y.Length ? char.IsDigit(rhsSpan[i]) : lastRhsWasDigit;
 
             // Check if there was a character/digit switch in either direction
             var lhsSwitched = lhsIsDigit ^ lastLhsWasDigit;
@@ -171,8 +171,8 @@ public class NaturalTextComparer : IComparer<string>
             else
             {
                 //// Increment lengths as long as there are characters, no switch or there are digits
-                lhsLength = lhsStart + lhsLength < lhs.Length && (!lhsSwitched || (lastLhsWasDigit && lhsIsDigit)) ? lhsLength + 1 : lhsLength;
-                rhsLength = rhsStart + rhsLength < rhs.Length && (!rhsSwitched || (lastRhsWasDigit && rhsIsDigit)) ? rhsLength + 1 : rhsLength;
+                lhsLength = lhsStart + lhsLength < x.Length && (!lhsSwitched || (lastLhsWasDigit && lhsIsDigit)) ? lhsLength + 1 : lhsLength;
+                rhsLength = rhsStart + rhsLength < y.Length && (!rhsSwitched || (lastRhsWasDigit && rhsIsDigit)) ? rhsLength + 1 : rhsLength;
             }
 
             //// The two side differ, so we are about to end

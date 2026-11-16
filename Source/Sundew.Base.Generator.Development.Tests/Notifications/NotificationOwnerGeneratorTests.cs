@@ -5,9 +5,9 @@
 // </copyright>
 // --------------------------------------------------------------------------------------------------------------------
 
-extern alias NotificationsGenerator;
-
 namespace Sundew.Base.Generator.Development.Tests.Notifications;
+
+extern alias NotificationsGenerator;
 
 using System;
 using System.Collections.Generic;
@@ -28,72 +28,37 @@ public class NotificationOwnerGeneratorTests
         """;
 
     private const string TargetSubscriptionsImplementation = "global::Sundew.Base.Notifications.INotificationOwner.TargetSubscriptions";
-    private const string SubscribeToDeclaration = " global::Sundew.Base.Notifications.Subscription SubscribeTo<";
-    private const string ProtectedSubscribeToDeclaration = "protected" + SubscribeToDeclaration;
-    private const string PrivateSubscribeToDeclaration = "private" + SubscribeToDeclaration;
 
     [Test]
-    [Arguments("namespace Tests; public partial class Target : INotificationOwner { }", "Tests.Target.INotificationOwner.g.cs")]
-    [Arguments("public partial class Target : INotificationOwner { }", "Target.INotificationOwner.g.cs")]
-    [Arguments("namespace Tests; public partial record Target : INotificationOwner { }", "Tests.Target.INotificationOwner.g.cs")]
-    [Arguments("namespace Tests; public partial class Target<TKey, TValue> : INotificationOwner where TKey : notnull { }", "Tests.Target`2.INotificationOwner.g.cs")]
-    [Arguments("namespace Tests; public partial class Outer<T> { internal sealed partial class Inner : INotificationOwner { } }", "Tests.Outer`1.Inner.INotificationOwner.g.cs")]
-    [Arguments("namespace Tests; public interface IExtended : INotificationOwner { } public partial class Target : IExtended { }", "Tests.Target.INotificationOwner.g.cs")]
-    [Arguments("namespace Tests; public partial class Target : INotificationOwner { } public partial class Target { }", "Tests.Target.INotificationOwner.g.cs")]
-    [Arguments("namespace Tests; public partial class Base : INotificationOwner { } public partial class Derived : Base { }", "Tests.Base.INotificationOwner.g.cs")]
-    public void Generate_WhenPartial_Then_TargetSubscriptionsAndSubscribeToShouldBeGenerated(string source, string expectedHintName)
+    [Arguments("namespace Tests; public partial class Target : INotificationOwner { }", "Tests.Target.TargetSubscriptions.g.cs")]
+    [Arguments("public partial class Target : INotificationOwner { }", "Target.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public partial record Target : INotificationOwner { }", "Tests.Target.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public sealed partial class Target : INotificationOwner { }", "Tests.Target.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public partial class Target<TKey, TValue> : INotificationOwner where TKey : notnull { }", "Tests.Target`2.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public partial class Outer<T> { internal sealed partial class Inner : INotificationOwner { } }", "Tests.Outer`1.Inner.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public interface IExtended : INotificationOwner { } public partial class Target : IExtended { }", "Tests.Target.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public interface IExtended : INotificationOwner { } public interface IFurtherExtended : IExtended { } public partial class Target : IFurtherExtended { }", "Tests.Target.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public partial class Target : INotificationOwner { } public partial class Target { }", "Tests.Target.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public partial class Base : INotificationOwner { } public partial class Derived : Base { }", "Tests.Base.TargetSubscriptions.g.cs")]
+    [Arguments("namespace Tests; public partial class Base : INotificationOwner { } public partial class Derived : Base, INotificationOwner { }", "Tests.Base.TargetSubscriptions.g.cs")]
+    public void Generate_WhenPartial_Then_TargetSubscriptionsShouldBeGeneratedOnce(string source, string expectedHintName)
     {
         var (diagnostics, compileErrors, generated) = Generate(Usings + source);
 
         diagnostics.Should().BeEmpty();
         compileErrors.Should().BeEmpty();
         generated.Should().ContainSingle().Which.FilePath.Should().EndWith(expectedHintName);
-        generated[0].Text.Should().Contain(TargetSubscriptionsImplementation).And.Contain(SubscribeToDeclaration);
-    }
-
-    [Test]
-    [Arguments("namespace Tests; public partial class Target : INotificationOwner { }", ProtectedSubscribeToDeclaration)]
-    [Arguments("namespace Tests; public sealed partial class Target : INotificationOwner { }", PrivateSubscribeToDeclaration)]
-    [Arguments("namespace Tests; public sealed partial record Target : INotificationOwner { }", PrivateSubscribeToDeclaration)]
-    public void Generate_WhenPartial_Then_SubscribeToShouldBeProtectedUnlessSealed(string source, string expectedDeclaration)
-    {
-        var (diagnostics, compileErrors, generated) = Generate(Usings + source);
-
-        diagnostics.Should().BeEmpty();
-        compileErrors.Should().BeEmpty();
-        generated.Should().ContainSingle().Which.Text.Should().Contain(expectedDeclaration);
-    }
-
-    [Test]
-    [Arguments("namespace Tests; public partial class Target : INotificationOwner { public Subscriptions TargetSubscriptions { get; } = new(); }")]
-    [Arguments("namespace Tests; public partial class Target : INotificationOwner { Subscriptions INotificationOwner.TargetSubscriptions { get; } = new(); }")]
-    [Arguments("namespace Tests; public class Base : INotificationOwner { public Subscriptions TargetSubscriptions { get; } = new(); } public partial class Derived : Base, INotificationOwner { }")]
-    [Arguments("namespace Tests; public class Base { private void SubscribeTo() { } } public partial class Target : Base, INotificationOwner { public Subscriptions TargetSubscriptions { get; } = new(); }")]
-    public void Generate_WhenTargetSubscriptionsIsImplemented_Then_OnlySubscribeToShouldBeGenerated(string source)
-    {
-        var (diagnostics, compileErrors, generated) = Generate(Usings + source);
-
-        diagnostics.Should().BeEmpty();
-        compileErrors.Should().BeEmpty();
-        generated.Should().ContainSingle().Which.Text.Should().NotContain(TargetSubscriptionsImplementation).And.Contain(SubscribeToDeclaration);
-    }
-
-    [Test]
-    [Arguments("namespace Tests; public partial class Target : INotificationOwner { private void SubscribeTo() { } }")]
-    [Arguments("namespace Tests; public class Base { protected void SubscribeTo() { } } public partial class Target : Base, INotificationOwner { }")]
-    public void Generate_WhenSubscribeToIsDeclared_Then_OnlyTargetSubscriptionsShouldBeGenerated(string source)
-    {
-        var (diagnostics, compileErrors, generated) = Generate(Usings + source);
-
-        diagnostics.Should().BeEmpty();
-        compileErrors.Should().BeEmpty();
-        generated.Should().ContainSingle().Which.Text.Should().Contain(TargetSubscriptionsImplementation).And.NotContain(SubscribeToDeclaration);
+        generated[0].Text.Should().Contain(TargetSubscriptionsImplementation);
     }
 
     [Test]
     [Arguments("namespace Tests; public class Target : INotificationOwner { public Subscriptions TargetSubscriptions { get; } = new(); }")]
-    [Arguments("namespace Tests; public partial class Target : INotificationOwner { public Subscriptions TargetSubscriptions { get; } = new(); private void SubscribeTo() { } }")]
-    public void Generate_WhenNothingIsMissing_Then_NothingShouldBeGenerated(string source)
+    [Arguments("namespace Tests; public partial class Target : INotificationOwner { public Subscriptions TargetSubscriptions { get; } = new(); }")]
+    [Arguments("namespace Tests; public partial class Target : INotificationOwner { Subscriptions INotificationOwner.TargetSubscriptions { get; } = new(); }")]
+    [Arguments("namespace Tests; public class Base : INotificationOwner { public Subscriptions TargetSubscriptions { get; } = new(); } public partial class Derived : Base, INotificationOwner { }")]
+    [Arguments("namespace Tests; public interface IConcept : INotificationOwner { } public abstract class ConceptBase : IConcept { public Subscriptions TargetSubscriptions { get; } = new(); } public partial class Concept : ConceptBase { }")]
+    [Arguments("namespace Tests; public interface IConcept : INotificationOwner { } public abstract class ConceptBase : IConcept { public Subscriptions TargetSubscriptions { get; } = new(); } public partial class Concept : ConceptBase, IConcept { }")]
+    public void Generate_WhenTargetSubscriptionsIsImplemented_Then_NothingShouldBeGenerated(string source)
     {
         var (diagnostics, compileErrors, generated) = Generate(Usings + source);
 
@@ -103,63 +68,19 @@ public class NotificationOwnerGeneratorTests
     }
 
     [Test]
-    [Arguments("namespace Tests; public partial class Base : INotificationOwner { } public partial class Derived : Base, INotificationOwner { }")]
-    [Arguments("namespace Tests; public partial class Base : INotificationOwner { protected void SubscribeTo() { } } public partial class Derived : Base, INotificationOwner { }")]
-    public void Generate_WhenBaseIsGenerated_Then_DerivedShouldGetNothing(string source)
-    {
-        var (diagnostics, compileErrors, generated) = Generate(Usings + source);
-
-        diagnostics.Should().BeEmpty();
-        compileErrors.Should().BeEmpty();
-        generated.Should().ContainSingle().Which.FilePath.Should().EndWith("Tests.Base.INotificationOwner.g.cs");
-    }
-
-    [Test]
-    public void Generate_WhenDerivedSubscribes_Then_BaseSubscribeToShouldBeUsed()
-    {
-        const string source = """
-            namespace Tests;
-
-            public partial class Base : INotificationOwner
-            {
-            }
-
-            public sealed class Derived : Base
-            {
-                public Derived(INotify<int> notify, INotifyAny<object> notifyAny)
-                {
-                    this.SubscribeTo(notify, (int @event) => default);
-                    this.SubscribeTo(notifyAny, (string @event, Subscription subscription) => default);
-                }
-            }
-            """;
-
-        var (diagnostics, compileErrors, generated) = Generate(Usings + source);
-
-        diagnostics.Should().BeEmpty();
-        compileErrors.Should().BeEmpty();
-        generated.Should().ContainSingle();
-    }
-
-    [Test]
-    public void Generate_WhenSubscribeToIsUsed_Then_EveryHandlerShapeShouldCompile()
+    public void Generate_WhenPartial_Then_GeneratedPropertyShouldBeUsable()
     {
         const string source = """
             namespace Tests;
 
             public partial class Target : INotificationOwner
             {
-                public Target(INotify<int> notify, INotifyAny<object> notifyAny)
+                public Target(INotifyAny<object> notifyAny)
                 {
-                    this.SubscribeTo(notify, (int @event, Subscription subscription, CancellationToken cancellationToken) => default);
-                    this.SubscribeTo(notify, (int @event, CancellationToken cancellationToken) => default);
-                    this.SubscribeTo(notify, (int @event, Subscription subscription) => default);
-                    this.SubscribeTo(notify, (int @event) => default);
-                    this.SubscribeTo(notifyAny, (string @event, Subscription subscription, CancellationToken cancellationToken) => default);
-                    this.SubscribeTo(notifyAny, (string @event, CancellationToken cancellationToken) => default);
-                    this.SubscribeTo(notifyAny, (string @event, Subscription subscription) => default);
-                    this.SubscribeTo(notifyAny, (string @event) => default);
+                    notifyAny.Subscribe((string @event, CancellationToken cancellationToken) => default, this);
                 }
+
+                public int Count => ((INotificationOwner)this).TargetSubscriptions.Count;
             }
             """;
 
@@ -168,16 +89,6 @@ public class NotificationOwnerGeneratorTests
         diagnostics.Should().BeEmpty();
         compileErrors.Should().BeEmpty();
         generated.Should().ContainSingle();
-    }
-
-    [Test]
-    public void Generate_WhenTypeParametersClash_Then_GeneratedTypeParametersShouldBeRenamed()
-    {
-        var (diagnostics, compileErrors, generated) = Generate(Usings + "namespace Tests; public partial class Target<TEvent, TSubscribedEvent> : INotificationOwner { }");
-
-        diagnostics.Should().BeEmpty();
-        compileErrors.Should().BeEmpty();
-        generated.Should().ContainSingle().Which.Text.Should().Contain("SubscribeTo<TEvent1>(").And.Contain("SubscribeTo<TEvent1, TSubscribedEvent1>(");
     }
 
     [Test]

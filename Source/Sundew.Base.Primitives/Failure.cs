@@ -13,7 +13,7 @@ using Sundew.DiscriminatedUnions;
 /// <summary>
 /// Represents a failed result.
 /// </summary>
-/// <typeparam name="TFailure"></typeparam>
+/// <typeparam name="TFailure">The type of the failure reason.</typeparam>
 [DiscriminatedUnion]
 public abstract partial record Failure<TFailure>
 {

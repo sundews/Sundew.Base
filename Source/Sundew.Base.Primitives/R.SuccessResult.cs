@@ -10,9 +10,9 @@ namespace Sundew.Base;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
-/// <summary>
-/// Factory class for creating results.
-/// </summary>
+/// <content>
+/// Contains the <see cref="SuccessResult"/> type.
+/// </content>
 public partial class R
 {
     /// <summary>

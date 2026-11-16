@@ -12,9 +12,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-/// <summary>
-/// Extends the string with extension methods.
-/// </summary>
+/// <content>
+/// Contains the extension methods that append the items of an enumerable.
+/// </content>
 public static partial class StringBuilderExtensions
 {
 #if !Analyzer

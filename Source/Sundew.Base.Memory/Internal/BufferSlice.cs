@@ -36,7 +36,10 @@ internal sealed class BufferSlice<TItem> : IBufferInternal<TItem>
 
     public int Position
     {
-        get => this.position;
+        get
+        {
+            return this.position;
+        }
 
         private set
         {

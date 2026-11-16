@@ -22,7 +22,7 @@ public class EnumerableExtensionsByCardinalityTests
 
         var result = testee.ByCardinality();
 
-        result.Should().BeOfType<Empty<int>>();
+        (result is Empty<int>).Should().BeTrue();
     }
 
     [Test]
@@ -32,7 +32,8 @@ public class EnumerableExtensionsByCardinalityTests
 
         var result = testee.ByCardinality();
 
-        result.Should().BeOfType<Single<int>>().Which.Item.Should().Be(1);
+        result.TryGetValue(out Single<int> single).Should().BeTrue();
+        single.Item.Should().Be(1);
     }
 
     [Test]
@@ -42,7 +43,8 @@ public class EnumerableExtensionsByCardinalityTests
 
         var result = testee.ByCardinality();
 
-        result.Should().BeOfType<Multiple<int>>().Which.Items.Should().Equal(testee);
+        result.TryGetValue(out Multiple<int> multiple).Should().BeTrue();
+        multiple.Items.Should().Equal(testee);
     }
 
     [Test]
@@ -52,7 +54,7 @@ public class EnumerableExtensionsByCardinalityTests
 
         var result = testee.ByCardinality();
 
-        result.Should().BeOfType<Empty<int>>();
+        (result is Empty<int>).Should().BeTrue();
     }
 
     [Test]
@@ -62,7 +64,8 @@ public class EnumerableExtensionsByCardinalityTests
 
         var result = testee.ByCardinality();
 
-        result.Should().BeOfType<Single<int>>().Which.Item.Should().Be(1);
+        result.TryGetValue(out Single<int> single).Should().BeTrue();
+        single.Item.Should().Be(1);
     }
 
     [Test]
@@ -72,7 +75,8 @@ public class EnumerableExtensionsByCardinalityTests
 
         var result = testee.ByCardinality();
 
-        result.Should().BeOfType<Multiple<int>>().Which.Items.Should().Equal(new[] { 1, 2 });
+        result.TryGetValue(out Multiple<int> multiple).Should().BeTrue();
+        multiple.Items.Should().Equal(new[] { 1, 2 });
     }
 
     [Test]
@@ -82,6 +86,6 @@ public class EnumerableExtensionsByCardinalityTests
 
         var result = testee.ByCardinality();
 
-        result.Should().BeOfType<Empty<int>>();
+        (result is Empty<int>).Should().BeTrue();
     }
 }

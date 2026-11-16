@@ -11,4 +11,6 @@ namespace Sundew.Base.Migrations;
 /// Specifies the possible errors of a migration operation.
 /// </summary>
 /// <typeparam name="TMigratable">The type of the migratable.</typeparam>
+/// <param name="WasCancelled">A value indicating whether the migration was cancelled.</param>
+/// <param name="Failed">The migratable that failed to migrate.</param>
 public sealed record MigrationError<TMigratable>(bool WasCancelled, TMigratable Failed);

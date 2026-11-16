@@ -11,9 +11,9 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
-/// <summary>
-/// Factory class for creating results.
-/// </summary>
+/// <content>
+/// Contains the <see cref="SuccessOptionResult{TValue}"/> type and the methods that map it to a result.
+/// </content>
 public partial class R
 {
     /// <summary>
