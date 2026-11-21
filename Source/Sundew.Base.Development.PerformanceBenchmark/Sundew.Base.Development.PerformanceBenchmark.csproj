@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Sundew.Base.Memory\Sundew.Base.Memory.csproj" />
     <ProjectReference Include="..\Sundew.Base.Text\Sundew.Base.Text.csproj" />
+    <ProjectReference Include="..\Sundew.Base.Threading\Sundew.Base.Threading.csproj" />
     <ProjectReference Include="..\Sundew.Base.Development.Baselines\Sundew.Base.Development.Baselines.csproj" />
   </ItemGroup>
 

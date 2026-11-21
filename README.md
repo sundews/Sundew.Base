@@ -82,7 +82,7 @@ The dashboard receives temperature events for as long as it is alive and can be 
 
 ## Threading and Threading.Jobs
 * AsyncLazy provides a cancellable async lazy implementation
-* AsyncLock provides async locking.
+* AsyncLock provides a reentrant async lock, where waiting for the lock can be cancelled or time out.
 * CancellableJob is implementation of a cancellable task.
 * ContinusJob is implementation of a cancellable task that keeps running.
 
