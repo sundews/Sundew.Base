@@ -26,6 +26,15 @@ public readonly struct ValueDictionary<TKey, TValue> : IReadOnlyDictionary<TKey,
 {
     private readonly IImmutableDictionary<TKey, TValue>? inner;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ValueDictionary{TKey, TValue}"/> struct.
+    /// </summary>
+    /// <remarks>Blocked so that collection initializers (<c>new ValueDictionary&lt;TKey, TValue&gt; { { key, value } }</c>) fail to compile, because the immutable <see cref="Add"/> would make them silently drop every item.</remarks>
+    [Obsolete("Use ToValueDictionary(), Empty, default or Add(...) on an existing instance instead. A collection initializer would silently drop its items.", true)]
+    public ValueDictionary()
+    {
+    }
+
     internal ValueDictionary(IImmutableDictionary<TKey, TValue> inner)
     {
         this.inner = inner;

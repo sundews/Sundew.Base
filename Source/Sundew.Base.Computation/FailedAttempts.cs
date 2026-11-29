@@ -17,20 +17,22 @@ using System.Collections.Generic;
 public readonly struct FailedAttempts<TError> : IReadOnlyList<FailedAttempt<TError>>
     where TError : notnull
 {
+    private readonly IReadOnlyList<FailedAttempt<TError>>? attempts;
+
     internal FailedAttempts(IReadOnlyList<FailedAttempt<TError>> attempts)
     {
-        this.Attempts = attempts;
+        this.attempts = attempts;
     }
 
     /// <summary>
     /// Gets the attempts.
     /// </summary>
-    public IReadOnlyList<FailedAttempt<TError>> Attempts { get; }
+    public IReadOnlyList<FailedAttempt<TError>> Attempts => this.attempts ?? [];
 
     /// <summary>
     /// Gets the amount of attempts.
     /// </summary>
-    public int Count { get; }
+    public int Count => this.Attempts.Count;
 
     /// <summary>
     /// The failed attempt at the given index.

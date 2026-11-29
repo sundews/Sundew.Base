@@ -19,9 +19,19 @@ using System.Runtime.CompilerServices;
 /// </summary>
 /// <typeparam name="TItem">The item type.</typeparam>
 [DebuggerDisplay("Count = {Count}")]
+[CollectionBuilder(typeof(ValueArray), nameof(ValueArray.Create))]
 public readonly partial struct ValueArray<TItem> : IReadOnlyList<TItem>, IEquatable<ValueArray<TItem>>
 {
     private readonly ImmutableArray<TItem>? inner;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ValueArray{TItem}"/> struct.
+    /// </summary>
+    /// <remarks>Blocked so that collection initializers (<c>new ValueArray&lt;T&gt; { ... }</c>) fail to compile, because the immutable <see cref="Add"/> would make them silently drop every item.</remarks>
+    [Obsolete("Use a collection expression ([...]), ToValueArray(), Empty or default instead. A collection initializer would silently drop its items.", true)]
+    public ValueArray()
+    {
+    }
 
     internal ValueArray(ImmutableArray<TItem> inner)
     {

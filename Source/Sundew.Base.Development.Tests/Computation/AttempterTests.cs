@@ -9,6 +9,7 @@ namespace Sundew.Base.Development.Tests.Computation;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Sundew.Base.Computation;
@@ -127,5 +128,42 @@ public class AttempterTests
 
         test.Should().Throw<AggregateException>().Which.InnerExceptions.Should().Contain(x => x is DivideByZeroException);
         numberOfCalls.Should().Be(2);
+    }
+
+    [Test]
+    public void Attempt_When_AllAttemptsReturnErrors_Then_CountShouldBeNumberOfFailedAttempts()
+    {
+        var testee = new Attempter(3);
+
+        var result = testee.Attempt(
+            x => R.Error<int, string>($"Error {x.CurrentAttempt}"),
+            ExceptionFilter.HandleAll());
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Count.Should().Be(3);
+        result.Error.Should().HaveCount(3);
+        result.Error.Select(x => x.Error).Should().Equal("Error 1", "Error 2", "Error 3");
+    }
+
+    [Test]
+    public async Task AttemptAsync_When_AllAttemptsThrowHandledExceptions_Then_CountShouldBeNumberOfFailedAttempts()
+    {
+        var testee = new Attempter(2);
+
+        var result = await testee.AttemptAsync<int, string>(
+            (_, _) => throw new InvalidOperationException("Failed"),
+            ExceptionFilter.HandleAll());
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Count.Should().Be(2);
+    }
+
+    [Test]
+    public void FailedAttempts_When_Default_Then_CountShouldBeZeroAndEnumerationShouldBeEmpty()
+    {
+        FailedAttempts<string> testee = default;
+
+        testee.Count.Should().Be(0);
+        testee.Should().BeEmpty();
     }
 }

@@ -20,9 +20,19 @@ using System.Runtime.CompilerServices;
 /// </summary>
 /// <typeparam name="TItem">The item type.</typeparam>
 [DebuggerDisplay("Count = {Count}")]
+[CollectionBuilder(typeof(ValueList), nameof(ValueList.Create))]
 public readonly struct ValueList<TItem> : IReadOnlyList<TItem>, IEquatable<ValueList<TItem>>
 {
     private readonly System.Collections.Immutable.IImmutableList<TItem>? inner;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ValueList{TItem}"/> struct.
+    /// </summary>
+    /// <remarks>Blocked so that collection initializers (<c>new ValueList&lt;T&gt; { ... }</c>) fail to compile, because the immutable <see cref="Add"/> would make them silently drop every item.</remarks>
+    [Obsolete("Use a collection expression ([...]), ToValueList(), Empty or default instead. A collection initializer would silently drop its items.", true)]
+    public ValueList()
+    {
+    }
 
     internal ValueList(System.Collections.Immutable.IImmutableList<TItem> inner)
     {
