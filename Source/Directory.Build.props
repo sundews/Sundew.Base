@@ -18,7 +18,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <PackageReadmeFile>docs/README.md</PackageReadmeFile>
-    <PackageReleaseNotes>17.0 - Notifications improvements.
+    <PackageReleaseNotes>18.0 - .NET 11 support, Weak event concept, MultiLock
+17.0 - Notifications improvements.
 16.0 - Added Sundew.Base.Identification, Cancellation redesign: all copies share one core, so enablers across a call chain are linked
 15.0 - .NET 10 support, dropped older than netstandard2.0
 14.0 - Result and collections improvements
