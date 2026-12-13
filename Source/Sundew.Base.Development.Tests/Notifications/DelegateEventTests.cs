@@ -9,6 +9,8 @@
 namespace Sundew.Base.Development.Tests.Notifications;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -320,6 +322,171 @@ public class DelegateEventTests
 
         subscription.IsSubscribed.Should().BeFalse();
         notificationOwner.TargetSubscriptions.Count.Should().Be(0);
+    }
+
+    [Test]
+    public void Subscribe_WhenManyTargets_Then_EachHandlerShouldBeInvokedOnce()
+    {
+        var eventSource = new DelegateEventSource();
+        var counter = new StrongBox<int>();
+        var owners = new List<PlainNotificationOwner>();
+        for (var i = 0; i < 1000; i++)
+        {
+            owners.Add(new PlainNotificationOwner(eventSource, counter));
+        }
+
+        eventSource.Raise();
+
+        counter.Value.Should().Be(1000);
+        eventSource.Subscriptions.Should().HaveCount(1000);
+        GC.KeepAlive(owners);
+    }
+
+    /// <summary>
+    /// With three subscriptions the new one is appended in place, with four the event first copies them into a larger array;
+    /// either way the raise in progress must not see it.
+    /// </summary>
+    /// <param name="existingSubscriptions">The number of subscriptions when the handler subscribes.</param>
+    [Test]
+    [Arguments(3)]
+    [Arguments(4)]
+    public void Subscribe_WhenSubscribedDuringRaise_Then_NewHandlerShouldOnlyReceiveLaterEvents(int existingSubscriptions)
+    {
+        var delegateEvent = new DelegateEvent<int>();
+        var owner = new NotificationOwner();
+        var added = new List<int>();
+        var hasSubscribed = false;
+        for (var i = 1; i < existingSubscriptions; i++)
+        {
+            delegateEvent.Subscribe((int value, Subscription subscription, CancellationToken token) => ValueTask.CompletedTask, owner);
+        }
+
+        delegateEvent.Subscribe(
+            (int value, Subscription subscription, CancellationToken token) =>
+            {
+                if (!hasSubscribed)
+                {
+                    hasSubscribed = true;
+                    delegateEvent.Subscribe(
+                        (int addedValue, Subscription addedSubscription, CancellationToken addedToken) =>
+                        {
+                            added.Add(addedValue);
+                            return ValueTask.CompletedTask;
+                        },
+                        owner);
+                }
+
+                return ValueTask.CompletedTask;
+            },
+            owner);
+
+        delegateEvent.Raise(1);
+        delegateEvent.Raise(2);
+
+        added.Should().Equal(2);
+    }
+
+    [Test]
+    public void Unsubscribe_WhenHalfOfTheSubscriptionsAreUnsubscribed_Then_RaiseShouldDropThem()
+    {
+        var delegateEvent = new DelegateEvent<int>();
+        var owner = new NotificationOwner();
+        var counter = new StrongBox<int>();
+        var subscriptions = Enumerable.Range(0, 100)
+            .Select(_ => delegateEvent.Subscribe((int value, Subscription subscription, CancellationToken token) => Count(counter), owner))
+            .ToList();
+        for (var i = 0; i < subscriptions.Count; i += 2)
+        {
+            subscriptions[i].Unsubscribe();
+        }
+
+        delegateEvent.Raise(1);
+
+        counter.Value.Should().Be(50);
+        delegateEvent.GetSubscriptions().Should().HaveCount(50);
+        delegateEvent.GetCapacity().Should().BeLessThanOrEqualTo(100);
+        owner.TargetSubscriptions.Count.Should().Be(50);
+    }
+
+    [Test]
+    public void Unsubscribe_WhenSubscribingAndUnsubscribingRepeatedly_Then_CapacityShouldStayBounded()
+    {
+        var delegateEvent = new DelegateEvent<int>();
+        var owner = new NotificationOwner();
+        var counter = new StrongBox<int>();
+        delegateEvent.Subscribe((int value, Subscription subscription, CancellationToken token) => Count(counter), owner);
+        for (var i = 0; i < 1000; i++)
+        {
+            delegateEvent.Subscribe((int value, Subscription subscription, CancellationToken token) => Count(counter), owner).Unsubscribe();
+        }
+
+        delegateEvent.GetCapacity().Should().BeLessThanOrEqualTo(8);
+        delegateEvent.Raise(1);
+        counter.Value.Should().Be(1);
+        owner.TargetSubscriptions.Count.Should().Be(1);
+    }
+
+    [Test]
+    public void Subscribe_WhenTargetsKeepBeingCollected_Then_CapacityShouldStayBounded()
+    {
+        var eventSource = new DelegateEventSource();
+        var counter = new StrongBox<int>();
+        var owner = new PlainNotificationOwner(eventSource, counter);
+        for (var round = 0; round < 20; round++)
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                SubscribePlainTarget(eventSource, counter);
+            }
+
+            CollectGarbage();
+        }
+
+        eventSource.Capacity.Should().BeLessThan(200);
+        eventSource.Subscriptions.Should().HaveCount(1);
+        GC.KeepAlive(owner);
+    }
+
+    [Test]
+    public async Task Subscribe_WhenSubscribingFromManyThreadsWhileRaising_Then_EverySubscriptionShouldBeKept()
+    {
+        const int threads = 4;
+        const int subscriptionsPerThread = 2000;
+        var delegateEvent = new DelegateEvent<int>();
+        var owner = new NotificationOwner();
+        var received = new StrongBox<int>();
+        using var stop = new CancellationTokenSource();
+        var raiser = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                delegateEvent.Raise(0);
+            }
+        });
+
+        await Task.WhenAll(Enumerable.Range(0, threads).Select(_ => Task.Run(() =>
+        {
+            for (var i = 0; i < subscriptionsPerThread; i++)
+            {
+                delegateEvent.Subscribe(
+                    (int value, Subscription subscription, CancellationToken token) =>
+                    {
+                        if (value == 1)
+                        {
+                            Interlocked.Increment(ref received.Value);
+                        }
+
+                        return ValueTask.CompletedTask;
+                    },
+                    owner);
+            }
+        })));
+        await stop.CancelAsync();
+        await raiser;
+        await delegateEvent.RaiseAsync(1);
+
+        received.Value.Should().Be(threads * subscriptionsPerThread);
+        delegateEvent.GetSubscriptions().Should().HaveCount(threads * subscriptionsPerThread);
     }
 
     private static ValueTask Count(StrongBox<int> counter)

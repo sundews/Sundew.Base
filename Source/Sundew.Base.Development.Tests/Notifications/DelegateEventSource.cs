@@ -20,6 +20,8 @@ public sealed class DelegateEventSource : INotifyAny<IEvent>
 
     public IEnumerable<Subscription> Subscriptions => this.delegateEvent.GetSubscriptions();
 
+    public int Capacity => this.delegateEvent.GetCapacity();
+
     public Subscription Subscribe<TSubscribedEvent>(Func<TSubscribedEvent, Subscription, CancellationToken, ValueTask> handler, INotificationOwner notificationOwner)
         where TSubscribedEvent : IEvent
     {

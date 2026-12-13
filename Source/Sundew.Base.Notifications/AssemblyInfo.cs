@@ -7,5 +7,6 @@
 
 using System.Runtime.CompilerServices;
 
+[assembly: InternalsVisibleTo("Sundew.Base.Development.PerformanceBenchmark")]
 [assembly: InternalsVisibleTo("Sundew.Base.Development.Tests")]
 [assembly: InternalsVisibleTo("Sundew.Base.Notifications.Reactive")]

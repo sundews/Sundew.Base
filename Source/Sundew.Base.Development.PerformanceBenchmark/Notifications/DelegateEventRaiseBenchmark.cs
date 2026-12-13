@@ -14,7 +14,8 @@ using Sundew.Base.Collections;
 using Sundew.Base.Notifications;
 
 /// <summary>
-/// Compares raising the <see cref="DelegateEvent{TEvent}"/> with a plain .NET event and a strong reference event.
+/// Compares raising the <see cref="DelegateEvent{TEvent}"/> with a plain .NET event, a strong reference event and the
+/// <see cref="PreviousDelegateEvent{TEvent}"/>.
 /// </summary>
 /// <remarks>
 /// Handlers are no-ops, so the numbers show the cost of reaching the handlers, not of running them. The plain event is the
@@ -27,6 +28,7 @@ public class DelegateEventRaiseBenchmark
 {
     private readonly NotificationOwner notificationOwner = new();
     private readonly DelegateEvent<object> delegateEvent = new();
+    private readonly PreviousDelegateEvent<object> previousDelegateEvent = new();
     private readonly StrongReferenceEvent<object> strongEvent = new();
     private readonly object @event = new();
 
@@ -50,6 +52,7 @@ public class DelegateEventRaiseBenchmark
         for (var i = 0; i < this.Handlers; i++)
         {
             this.delegateEvent.Subscribe((_, _, _) => default, this.notificationOwner);
+            this.previousDelegateEvent.Subscribe((_, _, _) => default, this.notificationOwner);
             this.strongEvent.Subscribe((_, _) => default);
             this.PlainEventRaised += _ => { };
         }
@@ -82,6 +85,16 @@ public class DelegateEventRaiseBenchmark
     public ValueTask DelegateEvent()
     {
         return this.delegateEvent.RaiseAsync(this.@event, Parallelism.None);
+    }
+
+    /// <summary>
+    /// Raises the previous delegate event.
+    /// </summary>
+    /// <returns>The completion.</returns>
+    [Benchmark]
+    public ValueTask PreviousDelegateEvent()
+    {
+        return this.previousDelegateEvent.RaiseAsync(this.@event, Parallelism.None);
     }
 
     public sealed class NotificationOwner : INotificationOwner

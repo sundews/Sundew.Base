@@ -9,6 +9,7 @@ namespace Sundew.Base.Notifications;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Sundew.Base.Collections;
@@ -26,7 +27,8 @@ using Sundew.Base.Disposal;
 /// The event holds only weak references to its subscriptions. A handler is stored on its <see cref="Subscription"/>, which is
 /// kept alive only by the <see cref="Subscriptions"/> of the notification owner it was subscribed with, so a handler lives
 /// exactly as long as its subscription. Subscribers may therefore be garbage collected while the event is still alive, even
-/// though their handlers reference them; their entries are dropped the next time the event is raised or subscribed to.
+/// though their handlers reference them; their entries are dropped the next time the event is raised, or when a subscription needs more room.
+/// Subscribing appends to spare capacity, so it costs amortized constant time however many subscriptions the event has.
 /// The subscriptions in turn reference the event only weakly, so an event that its source has dropped is collected even while
 /// its subscribers are alive. Nothing needs to be disposed in either direction. Call <see cref="UnsubscribeAll"/> to unsubscribe
 /// all handlers deterministically.
@@ -36,13 +38,14 @@ using Sundew.Base.Disposal;
 /// <typeparam name="TEvent">The type of the event data passed to event handlers.</typeparam>
 public sealed class DelegateEvent<TEvent> : IEvents<TEvent>, IEvent<TEvent>, IUnsubscriber
 {
+    private const int MinimumCapacity = 4;
 #if NET9_0_OR_GREATER
     private readonly Lock lockObject = new();
 #else
     private readonly object lockObject = new();
 #endif
     private readonly WeakUnsubscriber unsubscriber;
-    private WeakReference<Subscription>[] subscriptions = [];
+    private Snapshot subscriptions = Snapshot.Empty;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DelegateEvent{TEvent}"/> class.
@@ -85,9 +88,20 @@ public sealed class DelegateEvent<TEvent> : IEvents<TEvent>, IEvent<TEvent>, IUn
     {
         var rawHandler = DelegateEventHelper.Adapt<TEvent, TSubscribedEvent>(handler);
         var subscription = new Subscription(this.unsubscriber, notificationOwner.TargetSubscriptions, rawHandler);
+        var reference = new WeakReference<Subscription>(subscription);
         lock (this.lockObject)
         {
-            Volatile.Write(ref this.subscriptions, Rebuild(this.subscriptions, new WeakReference<Subscription>(subscription), null));
+            var current = this.subscriptions;
+            var items = current.Items;
+            var count = current.Count;
+            if (count == items.Length)
+            {
+                items = CopyLive(current, 1, out count);
+            }
+
+            // Slots past a snapshot's count are never read through that snapshot, so appending in place leaves raises in progress unaffected.
+            items[count] = reference;
+            Volatile.Write(ref this.subscriptions, new Snapshot(items, count + 1));
         }
 
         notificationOwner.TargetSubscriptions.Add(subscription);
@@ -188,7 +202,7 @@ public sealed class DelegateEvent<TEvent> : IEvents<TEvent>, IEvent<TEvent>, IUn
     public ValueTask RaiseAsync(TEvent @event, Parallelism parallelism = default, CancellationToken cancellationToken = default)
     {
         var snapshot = Volatile.Read(ref this.subscriptions);
-        if (snapshot.Length == 0)
+        if (snapshot.Count == 0)
         {
             return default;
         }
@@ -201,24 +215,23 @@ public sealed class DelegateEvent<TEvent> : IEvents<TEvent>, IEvent<TEvent>, IUn
         var dead = 0;
         try
         {
-            for (var i = 0; i < snapshot.Length; i++)
+            // A span bounded by the count lets the JIT drop the bounds check, as iterating a whole array would.
+            var items = snapshot.Items.AsSpan(0, snapshot.Count);
+            for (var i = 0; i < items.Length; i++)
             {
-                if (!snapshot[i].TryGetTarget(out var subscription))
+                if (!items[i].TryGetTarget(out var subscription) || subscription.Handler is not Func<TEvent, Subscription, CancellationToken, ValueTask> handler)
                 {
                     dead++;
                     continue;
                 }
 
-                if (subscription.Handler is Func<TEvent, Subscription, CancellationToken, ValueTask> handler)
+                var valueTask = handler(@event, subscription, cancellationToken);
+                if (!valueTask.IsCompletedSuccessfully)
                 {
-                    var valueTask = handler(@event, subscription, cancellationToken);
-                    if (!valueTask.IsCompletedSuccessfully)
-                    {
-                        return this.AwaitRemainingAsync(valueTask, snapshot, i + 1, dead, @event, cancellationToken);
-                    }
-
-                    valueTask.GetAwaiter().GetResult();
+                    return this.AwaitRemainingAsync(valueTask, snapshot, i + 1, dead, @event, cancellationToken);
                 }
+
+                valueTask.GetAwaiter().GetResult();
             }
         }
         catch (Exception e)
@@ -244,6 +257,8 @@ public sealed class DelegateEvent<TEvent> : IEvents<TEvent>, IEvent<TEvent>, IUn
         {
             subscription.Unsubscribe();
         }
+
+        this.Compact(Volatile.Read(ref this.subscriptions));
     }
 
     /// <summary>
@@ -257,68 +272,94 @@ public sealed class DelegateEvent<TEvent> : IEvents<TEvent>, IEvent<TEvent>, IUn
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Nothing to do here: the subscription has already cleared its handler, so raising skips it, and the next copy of the live
+    /// subscriptions, made when the event is raised or runs out of room, drops it. Removing it here instead would cost a search
+    /// through all subscriptions for every unsubscribe.
+    /// </remarks>
     void IUnsubscriber.Unsubscribe(Subscription subscription)
     {
-        lock (this.lockObject)
-        {
-            Volatile.Write(ref this.subscriptions, Rebuild(this.subscriptions, null, subscription));
-        }
     }
 
     internal IEnumerable<Subscription> GetSubscriptions()
     {
-        foreach (var reference in Volatile.Read(ref this.subscriptions))
+        var snapshot = Volatile.Read(ref this.subscriptions);
+        for (var i = 0; i < snapshot.Count; i++)
         {
-            if (reference.TryGetTarget(out var subscription))
+            if (snapshot.Items[i].TryGetTarget(out var subscription) && subscription.IsSubscribed)
             {
                 yield return subscription;
             }
         }
     }
 
-    /// <summary>
-    /// Creates a copy of the subscriptions without the collected ones, without the specified subscription and with the specified addition.
-    /// </summary>
-    private static WeakReference<Subscription>[] Rebuild(WeakReference<Subscription>[] current, WeakReference<Subscription>? addition, Subscription? removal)
+    internal int GetCapacity()
     {
-        var result = new WeakReference<Subscription>[current.Length + (addition is null ? 0 : 1)];
-        var count = 0;
-        foreach (var reference in current)
+        return Volatile.Read(ref this.subscriptions).Items.Length;
+    }
+
+    /// <summary>
+    /// Copies the subscriptions that are neither collected nor unsubscribed into a new array, with room for the specified number of
+    /// additions and as many again, so that the next copy is at least as many subscriptions away as this one copies.
+    /// </summary>
+    private static WeakReference<Subscription>[] CopyLive(Snapshot current, int additions, out int count)
+    {
+        var live = 0;
+        for (var i = 0; i < current.Count; i++)
         {
-            if (reference.TryGetTarget(out var subscription) && !ReferenceEquals(subscription, removal))
+            if (IsLive(current.Items[i]))
+            {
+                live++;
+            }
+        }
+
+        var result = new WeakReference<Subscription>[Math.Max(MinimumCapacity, (live + additions) * 2)];
+        count = 0;
+        for (var i = 0; i < current.Count && count < live; i++)
+        {
+            var reference = current.Items[i];
+            if (IsLive(reference))
             {
                 result[count++] = reference;
             }
         }
 
-        if (addition is not null)
-        {
-            result[count++] = addition;
-        }
-
-        if (count != result.Length)
-        {
-            Array.Resize(ref result, count);
-        }
-
         return result;
     }
 
-    private async ValueTask AwaitRemainingAsync(ValueTask pending, WeakReference<Subscription>[] snapshot, int next, int dead, TEvent @event, CancellationToken cancellationToken)
+    private static bool IsLive(WeakReference<Subscription> reference)
+    {
+        return reference.TryGetTarget(out var subscription) && subscription.IsSubscribed;
+    }
+
+    private static bool TryGetHandler(
+        WeakReference<Subscription> reference,
+        [NotNullWhen(true)] out Subscription? subscription,
+        [NotNullWhen(true)] out Func<TEvent, Subscription, CancellationToken, ValueTask>? handler)
+    {
+        if (reference.TryGetTarget(out subscription) && subscription.Handler is Func<TEvent, Subscription, CancellationToken, ValueTask> liveHandler)
+        {
+            handler = liveHandler;
+            return true;
+        }
+
+        subscription = null;
+        handler = null;
+        return false;
+    }
+
+    private async ValueTask AwaitRemainingAsync(ValueTask pending, Snapshot snapshot, int next, int dead, TEvent @event, CancellationToken cancellationToken)
     {
         await pending.ConfigureAwait(false);
-        for (var i = next; i < snapshot.Length; i++)
+        for (var i = next; i < snapshot.Count; i++)
         {
-            if (!snapshot[i].TryGetTarget(out var subscription))
+            if (!TryGetHandler(snapshot.Items[i], out var subscription, out var handler))
             {
                 dead++;
                 continue;
             }
 
-            if (subscription.Handler is Func<TEvent, Subscription, CancellationToken, ValueTask> handler)
-            {
-                await handler(@event, subscription, cancellationToken).ConfigureAwait(false);
-            }
+            await handler(@event, subscription, cancellationToken).ConfigureAwait(false);
         }
 
         if (dead > 0)
@@ -327,18 +368,18 @@ public sealed class DelegateEvent<TEvent> : IEvents<TEvent>, IEvent<TEvent>, IUn
         }
     }
 
-    private async ValueTask RaiseInParallelAsync(WeakReference<Subscription>[] snapshot, TEvent @event, Parallelism parallelism, CancellationToken cancellationToken)
+    private async ValueTask RaiseInParallelAsync(Snapshot snapshot, TEvent @event, Parallelism parallelism, CancellationToken cancellationToken)
     {
-        var live = new List<Subscription>(snapshot.Length);
-        foreach (var reference in snapshot)
+        var live = new List<Subscription>(snapshot.Count);
+        for (var i = 0; i < snapshot.Count; i++)
         {
-            if (reference.TryGetTarget(out var subscription))
+            if (TryGetHandler(snapshot.Items[i], out var subscription, out _))
             {
                 live.Add(subscription);
             }
         }
 
-        if (live.Count != snapshot.Length)
+        if (live.Count != snapshot.Count)
         {
             this.Compact(snapshot);
         }
@@ -351,16 +392,37 @@ public sealed class DelegateEvent<TEvent> : IEvents<TEvent>, IEvent<TEvent>, IUn
     }
 
     /// <summary>
-    /// Drops the collected subscriptions, unless the subscriptions have changed since the snapshot was taken, in which case the change did.
+    /// Drops the collected and unsubscribed subscriptions, unless the subscriptions have changed since the snapshot was taken, in which case
+    /// a later raise or copy will.
     /// </summary>
-    private void Compact(WeakReference<Subscription>[] snapshot)
+    private void Compact(Snapshot snapshot)
     {
         lock (this.lockObject)
         {
             if (ReferenceEquals(this.subscriptions, snapshot))
             {
-                Volatile.Write(ref this.subscriptions, Rebuild(snapshot, null, null));
+                var items = CopyLive(snapshot, 0, out var count);
+                Volatile.Write(ref this.subscriptions, count == 0 ? Snapshot.Empty : new Snapshot(items, count));
             }
         }
+    }
+
+    /// <summary>
+    /// The subscriptions a raise sees: the first <see cref="Count"/> slots of <see cref="Items"/>. Subscribing fills the slots past
+    /// the count and publishes a new snapshot; a slot below the count is never written again, so a snapshot stays valid while it is used.
+    /// </summary>
+    private sealed class Snapshot
+    {
+        public Snapshot(WeakReference<Subscription>[] items, int count)
+        {
+            this.Items = items;
+            this.Count = count;
+        }
+
+        public static Snapshot Empty { get; } = new([], 0);
+
+        public WeakReference<Subscription>[] Items { get; }
+
+        public int Count { get; }
     }
 }
