@@ -49,8 +49,8 @@
   <ItemGroup Condition="$(AssemblyName.EndsWith('Tests'))">
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="coverlet.collector" />
-    <PackageReference Include="JustMock" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NSubstitute" />
     <PackageReference Include="TUnit" />
   </ItemGroup>
   

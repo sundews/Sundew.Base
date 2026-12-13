@@ -12,8 +12,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.VisualStudio.Threading;
+using NSubstitute;
 using Sundew.Base.Threading;
-using Telerik.JustMock;
 using AsyncManualResetEvent = Microsoft.VisualStudio.Threading.AsyncManualResetEvent;
 
 public class QuestTests
@@ -118,7 +118,7 @@ public class QuestTests
     public void Dispose_When_GuideIsDisposable_Then_DisposeShouldBeCalledOnce()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock = Mock.Create<IDisposable>();
+        var mock = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock,
             _ => Task.CompletedTask,
@@ -126,14 +126,14 @@ public class QuestTests
 
         quest.Dispose();
 
-        Mock.Assert(() => mock.Dispose(), Occurs.Once());
+        mock.Received(1).Dispose();
     }
 
     [Test]
     public void Dispose_When_GuideAndDisposableAreTheSame_Then_DisposeShouldBeCalledOnce()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock = Mock.Create<IDisposable>();
+        var mock = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock,
             _ => Task.CompletedTask,
@@ -142,15 +142,15 @@ public class QuestTests
 
         quest.Dispose();
 
-        Mock.Assert(() => mock.Dispose(), Occurs.Once());
+        mock.Received(1).Dispose();
     }
 
     [Test]
     public void Dispose_When_GuideAndDisposableAreDifferent_Then_DisposeShouldBeCalledOnceForEach()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock1 = Mock.Create<IDisposable>();
-        var mock2 = Mock.Create<IDisposable>();
+        var mock1 = Substitute.For<IDisposable>();
+        var mock2 = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock1,
             _ => Task.CompletedTask,
@@ -159,17 +159,17 @@ public class QuestTests
 
         quest.Dispose();
 
-        Mock.Assert(() => mock1.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock2.Dispose(), Occurs.Once());
+        mock1.Received(1).Dispose();
+        mock2.Received(1).Dispose();
     }
 
     [Test]
     public void Dispose_When_GuideAndDisposableAreDifferentAndResultIsDisposableButQuestNotStarted_Then_DisposeShouldBeCalledOnceButNotForResult()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock1 = Mock.Create<IDisposable>();
-        var mock2 = Mock.Create<IDisposable>();
-        var mock3 = Mock.Create<IDisposable>();
+        var mock1 = Substitute.For<IDisposable>();
+        var mock2 = Substitute.For<IDisposable>();
+        var mock3 = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock1,
             _ => Task.FromResult(mock3),
@@ -178,18 +178,18 @@ public class QuestTests
 
         quest.Dispose();
 
-        Mock.Assert(() => mock1.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock2.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock3.Dispose(), Occurs.Never());
+        mock1.Received(1).Dispose();
+        mock2.Received(1).Dispose();
+        mock3.DidNotReceive().Dispose();
     }
 
     [Test]
     public void Dispose_When_GuideAndDisposableAreDifferentAndResultIsDisposableAndQuestStarted_Then_DisposeShouldBeCalledOnceForAll()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock1 = Mock.Create<IDisposable>();
-        var mock2 = Mock.Create<IDisposable>();
-        var mock3 = Mock.Create<IDisposable>();
+        var mock1 = Substitute.For<IDisposable>();
+        var mock2 = Substitute.For<IDisposable>();
+        var mock3 = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock1,
             _ => Task.FromResult(mock3),
@@ -199,9 +199,9 @@ public class QuestTests
 
         quest.Dispose();
 
-        Mock.Assert(() => mock1.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock2.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock3.Dispose(), Occurs.Never());
+        mock1.Received(1).Dispose();
+        mock2.Received(1).Dispose();
+        mock3.DidNotReceive().Dispose();
     }
 
     [Test]
@@ -423,7 +423,7 @@ public class QuestTests
     {
         const int expected = 42;
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock = Mock.Create<IDisposable>();
+        var mock = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock,
             _ => Task.CompletedTask,
@@ -433,7 +433,7 @@ public class QuestTests
 
         newQuest.Dispose();
 
-        Mock.Assert(() => mock.Dispose(), Occurs.Once());
+        mock.Received(1).Dispose();
     }
 
     [Test]
@@ -441,7 +441,7 @@ public class QuestTests
     {
         const int expected = 42;
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock = Mock.Create<IDisposable>();
+        var mock = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock,
             _ => Task.CompletedTask,
@@ -452,7 +452,7 @@ public class QuestTests
 
         newQuest.Dispose();
 
-        Mock.Assert(() => mock.Dispose(), Occurs.Once());
+        mock.Received(1).Dispose();
     }
 
     [Test]
@@ -460,8 +460,8 @@ public class QuestTests
     {
         const int expected = 42;
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock1 = Mock.Create<IDisposable>();
-        var mock2 = Mock.Create<IDisposable>();
+        var mock1 = Substitute.For<IDisposable>();
+        var mock2 = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock1,
             _ => Task.CompletedTask,
@@ -472,8 +472,8 @@ public class QuestTests
 
         newQuest.Dispose();
 
-        Mock.Assert(() => mock1.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock2.Dispose(), Occurs.Once());
+        mock1.Received(1).Dispose();
+        mock2.Received(1).Dispose();
     }
 
     [Test]
@@ -481,9 +481,9 @@ public class QuestTests
     {
         const int expected = 42;
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock1 = Mock.Create<IDisposable>();
-        var mock2 = Mock.Create<IDisposable>();
-        var mock3 = Mock.Create<IDisposable>();
+        var mock1 = Substitute.For<IDisposable>();
+        var mock2 = Substitute.For<IDisposable>();
+        var mock3 = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock1,
             _ => Task.FromResult(mock3),
@@ -494,9 +494,9 @@ public class QuestTests
 
         newQuest.Dispose();
 
-        Mock.Assert(() => mock1.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock2.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock3.Dispose(), Occurs.Never());
+        mock1.Received(1).Dispose();
+        mock2.Received(1).Dispose();
+        mock3.DidNotReceive().Dispose();
     }
 
     [Test]
@@ -504,9 +504,9 @@ public class QuestTests
     {
         const int expected = 42;
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock1 = Mock.Create<IDisposable>();
-        var mock2 = Mock.Create<IDisposable>();
-        var mock3 = Mock.Create<IDisposable>();
+        var mock1 = Substitute.For<IDisposable>();
+        var mock2 = Substitute.For<IDisposable>();
+        var mock3 = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock1,
             _ => Task.FromResult(mock3),
@@ -518,19 +518,19 @@ public class QuestTests
 
         newQuest.Dispose();
 
-        Mock.Assert(() => mock1.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock2.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock3.Dispose(), Occurs.Never());
+        mock1.Received(1).Dispose();
+        mock2.Received(1).Dispose();
+        mock3.DidNotReceive().Dispose();
     }
 
     [Test]
     public void Dispose_When_MappedAndGuideAndDisposableAreDifferentAndResultIsDisposableAndNewResultIsDisposableQuestStarted_Then_DisposeShouldNotBeCalledForResults()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
-        var mock1 = Mock.Create<IDisposable>();
-        var mock2 = Mock.Create<IDisposable>();
-        var mock3 = Mock.Create<IDisposable>();
-        var mock4 = Mock.Create<IDisposable>();
+        var mock1 = Substitute.For<IDisposable>();
+        var mock2 = Substitute.For<IDisposable>();
+        var mock3 = Substitute.For<IDisposable>();
+        var mock4 = Substitute.For<IDisposable>();
         var quest = Quest.Create(
             mock1,
             _ => Task.FromResult(mock3),
@@ -542,9 +542,9 @@ public class QuestTests
 
         newQuest.Dispose();
 
-        Mock.Assert(() => mock1.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock2.Dispose(), Occurs.Once());
-        Mock.Assert(() => mock3.Dispose(), Occurs.Never());
-        Mock.Assert(() => mock4.Dispose(), Occurs.Never());
+        mock1.Received(1).Dispose();
+        mock2.Received(1).Dispose();
+        mock3.DidNotReceive().Dispose();
+        mock4.DidNotReceive().Dispose();
     }
 }

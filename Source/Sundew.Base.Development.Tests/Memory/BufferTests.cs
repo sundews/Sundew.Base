@@ -11,9 +11,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AwesomeAssertions;
+using NSubstitute;
 using Sundew.Base.Collections;
 using Sundew.Base.Memory;
-using Telerik.JustMock;
 
 public class BufferTests
 {
@@ -67,15 +67,15 @@ public class BufferTests
     public void Slice_When_ExceedsCapacity_Then_BufferShouldBeResized()
     {
         const int expectedLength = 5;
-        var bufferResizer = Mock.Create<IBufferResizer<byte>>();
+        var bufferResizer = Substitute.For<IBufferResizer<byte>>();
         var testee = new Buffer<byte>(bufferResizer);
-        var resizeArrange = Mock.Arrange(() => bufferResizer.Resize(Arg.IsAny<byte[]>(), Arg.AnyInt))
-            .Returns((byte[] _, int requiredCapacity) => new byte[requiredCapacity]);
+        bufferResizer.Resize(Arg.Any<byte[]>(), Arg.Any<int>())
+            .Returns(callInfo => new byte[callInfo.ArgAt<int>(1)]);
 
         var slice = testee.Slice(12, expectedLength);
 
         slice.Capacity.Should().Be(expectedLength);
-        resizeArrange.OccursOnce();
+        bufferResizer.Received(1).Resize(Arg.Any<byte[]>(), Arg.Any<int>());
     }
 
     [Test]
