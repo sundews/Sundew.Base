@@ -11,7 +11,6 @@ using System;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Extends the string with extension methods.
@@ -19,8 +18,6 @@ using System.Text.RegularExpressions;
 public static partial class StringBuilderExtensions
 {
     private const string Format = "{0}";
-    private static readonly Regex StartWhitespaceRegex = new(@"^\s+", RegexOptions.Compiled);
-    private static readonly Regex EndWhitespaceRegex = new(@"\s+$", RegexOptions.Compiled);
 
     /// <summary>
     /// Appends the specified value.
@@ -459,6 +456,7 @@ public static partial class StringBuilderExtensions
     /// <returns>
     /// The <see cref="StringBuilder" />.
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value must be limited and <paramref name="length"/> is shorter than the limit indicator.</exception>
     public static StringBuilder Append(this StringBuilder stringBuilder, string value, int length, char paddingCharacter, Alignment alignment, Limit limit = default, bool isRightToLeft = false)
     {
         if (string.IsNullOrEmpty(value))
@@ -477,30 +475,35 @@ public static partial class StringBuilderExtensions
             var isLeft = limit.IsLeft ^ isRightToLeft;
             var limitIndicator = limit.LimitIndicator ?? string.Empty;
             length -= limitIndicator.Length;
+            var startIndex = isLeft ? Math.Abs(remainingCharacters) + limitIndicator.Length : 0;
+
+            // startIndex + length is value.Length, so this also keeps startIndex within value.
+            if ((uint)length > (uint)value.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(length), "The length must be at least the length of the limit indicator.");
+            }
+
             if (isLeft)
             {
-                var startIndex = Math.Abs(remainingCharacters) + limitIndicator.Length;
-                var match = StartWhitespaceRegex.Match(value, startIndex, length);
-                var whitespace = string.Empty;
-                if (match.Success)
+                // Whitespace at the start of the kept text stays in front of the limit indicator.
+                var whitespaceLength = 0;
+                while (whitespaceLength < length && char.IsWhiteSpace(value[startIndex + whitespaceLength]))
                 {
-                    whitespace = match.Value;
-                    startIndex = match.Index;
+                    whitespaceLength++;
                 }
 
-                return stringBuilder.Append(whitespace).Append(limitIndicator).Append(value, startIndex + match.Length, length - match.Length);
+                return stringBuilder.Append(value, startIndex, whitespaceLength).Append(limitIndicator).Append(value, startIndex + whitespaceLength, length - whitespaceLength);
             }
             else
             {
-                var startIndex = 0;
-                var match = EndWhitespaceRegex.Match(value, startIndex, length);
-                var whitespace = string.Empty;
-                if (match.Success)
+                // Whitespace at the end of the kept text stays after the limit indicator.
+                var whitespaceLength = 0;
+                while (whitespaceLength < length && char.IsWhiteSpace(value[length - whitespaceLength - 1]))
                 {
-                    whitespace = match.Value;
+                    whitespaceLength++;
                 }
 
-                return stringBuilder.Append(value, startIndex, length - match.Length).Append(limitIndicator).Append(whitespace);
+                return stringBuilder.Append(value, 0, length - whitespaceLength).Append(limitIndicator).Append(value, length - whitespaceLength, whitespaceLength);
             }
         }
 

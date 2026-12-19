@@ -12,9 +12,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Linq;
-using System.Text.RegularExpressions;
-using Sundew.Base.Collections;
+using System.Text;
 using Sundew.Base.Memory;
 
 /// <summary>
@@ -22,9 +20,7 @@ using Sundew.Base.Memory;
 /// </summary>
 public readonly struct NamedFormatString
 {
-    private static readonly Regex FormatRegex = new(
-        @"(?:(?<CurlyOpen>(?<=(?:^|[^\{])\{))(?<Replace>[^\,\{\:\}]+)(?>(?<CurlyClosed-CurlyOpen>(?=(?:(?:\,|\:)[^\}]*)?\}(?:[^\}]|$))))(?(CurlyOpen)(?!))(?(CurlyClosed)(?<-Replace>)(?<-CurlyClosed>)))+",
-        RegexOptions.Compiled);
+    private static readonly char[] Braces = ['{', '}'];
 
     private readonly string format;
     private readonly IFormatProvider formatProvider;
@@ -34,6 +30,19 @@ public readonly struct NamedFormatString
         this.format = format;
         this.formatProvider = formatProvider ?? CultureInfo.CurrentCulture;
         this.FormatNames = formatNames;
+    }
+
+    /// <summary>
+    /// Resolves a name or index from a format item.
+    /// </summary>
+    private interface IHoleResolver
+    {
+        /// <summary>
+        /// Resolves the specified name or index.
+        /// </summary>
+        /// <param name="name">The name or index as written.</param>
+        /// <returns>The index to write, or -1 to keep the name or index as written.</returns>
+        int Resolve(string name);
     }
 
     /// <summary>
@@ -70,17 +79,10 @@ public readonly struct NamedFormatString
     /// <param name="format">The format.</param>
     /// <param name="names">The names.</param>
     /// <returns>The new <see cref="NamedFormatString"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, or contains names or indices that are not in <paramref name="names"/>.</exception>
     public static NamedFormatString Create(string format, IReadOnlyList<string> names)
     {
-        if (!TryCreate(format, names, CultureInfo.CurrentCulture, out var namedFormattedString, out var unknownNames))
-        {
-            if (unknownNames.Count > 0)
-            {
-                throw new FormatException($"The string was in an invalid format: {format}");
-            }
-        }
-
-        return namedFormattedString;
+        return Create(format, names, CultureInfo.CurrentCulture);
     }
 
     /// <summary>
@@ -89,17 +91,10 @@ public readonly struct NamedFormatString
     /// <param name="format">The format.</param>
     /// <param name="names">The names.</param>
     /// <returns>The new <see cref="NamedFormatString"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, or contains names or indices that are not in <paramref name="names"/>.</exception>
     public static NamedFormatString CreateInvariant(string format, IReadOnlyList<string> names)
     {
-        if (!TryCreate(format, names, CultureInfo.InvariantCulture, out var namedFormattedString, out var unknownNames))
-        {
-            if (unknownNames.Count > 0)
-            {
-                throw new FormatException($"The string was in an invalid format: {format}");
-            }
-        }
-
-        return namedFormattedString;
+        return Create(format, names, CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -109,14 +104,12 @@ public readonly struct NamedFormatString
     /// <param name="names">The names.</param>
     /// <param name="formatProvider">The format provider.</param>
     /// <returns>The new <see cref="NamedFormatString"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, or contains names or indices that are not in <paramref name="names"/>.</exception>
     public static NamedFormatString Create(string format, IReadOnlyList<string> names, IFormatProvider? formatProvider)
     {
-        if (!TryCreate(format, names, formatProvider, out var namedFormattedString, out var unknownNames))
+        if (!TryCreate(format, names, formatProvider, out var namedFormattedString, out _))
         {
-            if (unknownNames.Count > 0)
-            {
-                throw new FormatException($"The string was in an invalid format: {format}");
-            }
+            throw CreateInvalidFormatException(format);
         }
 
         return namedFormattedString;
@@ -128,7 +121,7 @@ public readonly struct NamedFormatString
     /// <param name="format">The format.</param>
     /// <param name="names">The names.</param>
     /// <param name="namedFormatString">The named format string.</param>
-    /// <param name="unknownNames">The unknown names.</param>
+    /// <param name="unknownNames">The unknown names, empty when the result is <c>false</c> because the format itself is invalid.</param>
     /// <returns>
     /// <c>true</c> if the NamedFormatString could be created, otherwise <c>false</c>.
     /// </returns>
@@ -143,7 +136,7 @@ public readonly struct NamedFormatString
     /// <param name="format">The format.</param>
     /// <param name="names">The names.</param>
     /// <param name="namedFormatString">The named format string.</param>
-    /// <param name="unknownNames">The unknown names.</param>
+    /// <param name="unknownNames">The unknown names, empty when the result is <c>false</c> because the format itself is invalid.</param>
     /// <returns>
     /// <c>true</c> if the NamedFormatString could be created, otherwise <c>false</c>.
     /// </returns>
@@ -159,21 +152,28 @@ public readonly struct NamedFormatString
     /// <param name="names">The names.</param>
     /// <param name="formatProvider">The culture info.</param>
     /// <param name="namedFormatString">The named format string.</param>
-    /// <param name="unknownNames">The unknown names.</param>
+    /// <param name="unknownNames">The unknown names, empty when the result is <c>false</c> because the format itself is invalid.</param>
     /// <returns>
     /// <c>true</c> if the NamedFormatString could be created, otherwise <c>false</c>.
     /// </returns>
     public static bool TryCreate(string format, IReadOnlyList<string> names, IFormatProvider? formatProvider, out NamedFormatString namedFormatString, out IReadOnlyList<string> unknownNames)
     {
-        var (indexedFormat, formatNames, actualUnknownNames) = ConvertToIndexedFormat(names, format, CreateStringComparer(formatProvider, false));
-        unknownNames = actualUnknownNames;
+        var resolver = new KnownNamesResolver(names, CreateStringComparer(formatProvider, false));
+        if (!TryConvertToIndexedFormat(format, ref resolver, out var indexedFormat))
+        {
+            namedFormatString = default;
+            unknownNames = [];
+            return false;
+        }
+
+        unknownNames = resolver.UnknownNames;
         if (unknownNames.Count > 0)
         {
             namedFormatString = default;
             return false;
         }
 
-        namedFormatString = new NamedFormatString(indexedFormat, formatNames, formatProvider);
+        namedFormatString = new NamedFormatString(indexedFormat, resolver.NamesAndIndices, formatProvider);
         return true;
     }
 
@@ -184,6 +184,7 @@ public readonly struct NamedFormatString
     /// <param name="namedValues">The named strings.</param>
     /// <param name="additionalValues">The additional values.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> FormatInvariant(string format, NamedValues namedValues, params string?[] additionalValues)
     {
         return Format(CultureInfo.InvariantCulture, format, namedValues, additionalValues);
@@ -196,6 +197,7 @@ public readonly struct NamedFormatString
     /// <param name="namedValues">The named strings.</param>
     /// <param name="additionalValues">The additional values.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> Format(string format, NamedValues namedValues, params string?[] additionalValues)
     {
         return Format(CultureInfo.CurrentCulture, format, namedValues, additionalValues);
@@ -209,6 +211,7 @@ public readonly struct NamedFormatString
     /// <param name="namedValues">The named strings.</param>
     /// <param name="additionalValues">The additional values.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> Format(IFormatProvider? formatProvider, string format, NamedValues namedValues, params string?[] additionalValues)
     {
         return Format(formatProvider, format, namedValues, new ReadOnlySpan<object?>(additionalValues));
@@ -221,6 +224,7 @@ public readonly struct NamedFormatString
     /// <param name="namedValues">The named strings.</param>
     /// <param name="additionalValues">The additional values.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> FormatInvariant(string format, NamedValues namedValues, params object?[] additionalValues)
     {
         return Format(CultureInfo.InvariantCulture, format, namedValues, additionalValues);
@@ -233,6 +237,7 @@ public readonly struct NamedFormatString
     /// <param name="namedValues">The named strings.</param>
     /// <param name="additionalValues">The additional values.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> Format(string format, NamedValues namedValues, params object?[] additionalValues)
     {
         return Format(CultureInfo.CurrentCulture, format, namedValues, additionalValues);
@@ -245,6 +250,7 @@ public readonly struct NamedFormatString
     /// <param name="getNamedValueFunc">The named value func.</param>
     /// <param name="indexedArguments">The index arguments.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> Format(string namedFormat, Func<string, IFormatProvider, R<string?>> getNamedValueFunc, params object?[] indexedArguments)
     {
         return Format(CultureInfo.CurrentCulture, namedFormat, getNamedValueFunc, indexedArguments);
@@ -258,6 +264,7 @@ public readonly struct NamedFormatString
     /// <param name="getNamedValueFunc">The named value func.</param>
     /// <param name="indexedArguments">The index arguments.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> Format(string namedFormat, StringComparer nameComparer, Func<string, IFormatProvider, R<string?>> getNamedValueFunc, params object?[] indexedArguments)
     {
         return Format(CultureInfo.CurrentCulture, namedFormat, nameComparer, getNamedValueFunc, indexedArguments);
@@ -270,6 +277,7 @@ public readonly struct NamedFormatString
     /// <param name="getNamedValueFunc">The named value func.</param>
     /// <param name="indexedArguments">The index arguments.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> FormatInvariant(string namedFormat, Func<string, IFormatProvider, R<string?>> getNamedValueFunc, params object?[] indexedArguments)
     {
         return Format(CultureInfo.InvariantCulture, namedFormat, getNamedValueFunc, indexedArguments);
@@ -283,6 +291,7 @@ public readonly struct NamedFormatString
     /// <param name="getNamedValueFunc">The named value func.</param>
     /// <param name="indexedArguments">The index arguments.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> FormatInvariant(string namedFormat, StringComparer nameComparer, Func<string, IFormatProvider, R<string?>> getNamedValueFunc, params object?[] indexedArguments)
     {
         return Format(CultureInfo.InvariantCulture, namedFormat, nameComparer, getNamedValueFunc, indexedArguments);
@@ -296,6 +305,7 @@ public readonly struct NamedFormatString
     /// <param name="getNamedValueFunc">The named value func.</param>
     /// <param name="arguments">The arguments.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> Format(IFormatProvider? formatProvider, string namedFormat, Func<string, IFormatProvider, R<string?>> getNamedValueFunc, params object?[] arguments)
     {
         return Format(formatProvider, namedFormat, CreateStringComparer(formatProvider, false), getNamedValueFunc, arguments);
@@ -310,6 +320,7 @@ public readonly struct NamedFormatString
     /// <param name="getNamedValueFunc">The named value func.</param>
     /// <param name="arguments">The arguments.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> Format(
         IFormatProvider? formatProvider,
         string namedFormat,
@@ -317,54 +328,15 @@ public readonly struct NamedFormatString
         Func<string, IFormatProvider, R<string?>> getNamedValueFunc,
         params object?[] arguments)
     {
-        var actualArguments = new Buffer<object?>(arguments.Length);
-        var names = new List<string>(actualArguments.Capacity);
-        actualArguments.Write(arguments);
-        names.AddRange(Enumerable.Repeat(string.Empty, arguments.Length));
+        var resolver = new NamedValueResolver(arguments, formatProvider ?? CultureInfo.CurrentCulture, namedFormatComparer, getNamedValueFunc);
+        if (!TryConvertToIndexedFormat(namedFormat, ref resolver, out var indexedFormat))
+        {
+            throw CreateInvalidFormatException(namedFormat);
+        }
 
-        var namesAndIndices = new HashSet<(string Name, int Index)>();
-        var unknownNames = new HashSet<string>();
-        var indexedFormat = FormatRegex.Replace(
-            namedFormat,
-            match =>
-            {
-                if (string.IsNullOrEmpty(match.Value))
-                {
-                    return match.Value;
-                }
-
-                if (TryGetIndex(names, match.Value, out var index, namedFormatComparer))
-                {
-                    namesAndIndices.Add((match.Value, index));
-                    return index.ToString();
-                }
-
-                if (int.TryParse(match.Value, out index))
-                {
-                    if (TryGetName(names, index, out var name))
-                    {
-                        namesAndIndices.Add((name, index));
-                    }
-
-                    return match.Value;
-                }
-
-                var result = getNamedValueFunc(match.Value, formatProvider ?? CultureInfo.CurrentCulture);
-                if (result.TryGet(out var value))
-                {
-                    index = actualArguments.Length;
-                    actualArguments.Write(value);
-                    namesAndIndices.Add((match.Value, index));
-                    names.Add(match.Value);
-                    return index.ToString();
-                }
-
-                unknownNames.Add(match.Value);
-                index = actualArguments.Length;
-                actualArguments.Write(string.Empty);
-                return index.ToString();
-            });
-
+        var unknownNames = resolver.UnknownNames;
+        var namesAndIndices = resolver.NamesAndIndices;
+        var actualArguments = resolver.Arguments;
         var argumentArray = actualArguments.ToFinalArray();
         if (unknownNames.Count > 0)
         {
@@ -383,6 +355,7 @@ public readonly struct NamedFormatString
     /// <param name="namedValues">The named strings.</param>
     /// <param name="additionalValues">The additional values.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     public static R<StringFormatted, FormatContainedUnknownNames> Format(IFormatProvider? formatProvider, string format, NamedValues namedValues, params object?[] additionalValues)
     {
         return Format(formatProvider, format, namedValues, new ReadOnlySpan<object?>(additionalValues));
@@ -445,103 +418,130 @@ public readonly struct NamedFormatString
     /// <param name="namedValues">The named strings.</param>
     /// <param name="additionalValues">The additional values.</param>
     /// <returns>A <see cref="R{StringFormatted, FormatContainedUnknownNames}"/>.</returns>
+    /// <exception cref="FormatException">The format has unmatched braces or malformed format items, even when it also contains unknown names.</exception>
     private static R<StringFormatted, FormatContainedUnknownNames> Format(IFormatProvider? formatProvider, string format, NamedValues namedValues, ReadOnlySpan<object?> additionalValues)
     {
-        var arguments = new Buffer<object?>(additionalValues.Length + namedValues.Pairs.Length);
-        var names = new Buffer<string>(arguments.Capacity);
-        arguments.Write(additionalValues);
-        names.WriteRange(Enumerable.Repeat(string.Empty, additionalValues.Length));
-        foreach (var namedString in namedValues.Pairs)
+        var pairs = namedValues.Pairs ?? [];
+        var arguments = new object?[additionalValues.Length + pairs.Length];
+        var names = new string[arguments.Length];
+        additionalValues.CopyTo(arguments);
+        for (var index = 0; index < additionalValues.Length; index++)
         {
-            arguments.Write(namedString.Value);
-            names.Write(namedString.Name);
+            names[index] = string.Empty;
         }
 
-        var result = TryCreate(format, names.ToFinalArray(), formatProvider, out var namedFormatString, out var unknownNames);
+        for (var index = 0; index < pairs.Length; index++)
+        {
+            arguments[additionalValues.Length + index] = pairs[index].Value;
+            names[additionalValues.Length + index] = pairs[index].Name;
+        }
+
+        var result = TryCreate(format, names, formatProvider, out var namedFormatString, out var unknownNames);
         if (result)
         {
-            var argumentArray = arguments.ToFinalArray();
-            var nullArguments = namedFormatString.GetNullArguments(argumentArray);
-            return R.Success(new StringFormatted(namedFormatString.Format(argumentArray), nullArguments));
+            var nullArguments = namedFormatString.GetNullArguments(arguments);
+            return R.Success(new StringFormatted(namedFormatString.Format(arguments), nullArguments));
+        }
+
+        if (unknownNames.Count == 0)
+        {
+            throw CreateInvalidFormatException(format);
         }
 
         return R.Error(new FormatContainedUnknownNames(unknownNames));
     }
 
     /// <summary>
-    /// Converts to indices format.
+    /// Converts a format with names and indices to a format with indices only, the way <see cref="string.Format(string, object[])"/> reads it:
+    /// <c>{{</c> and <c>}}</c> are escaped braces and a format item is <c>{name-or-index[,alignment][:format]}</c>.
+    /// A name is any text without <c>,</c>, <c>:</c>, <c>{</c> or <c>}</c>, and the alignment and format are kept as written.
     /// </summary>
-    /// <param name="names">The names.</param>
+    /// <typeparam name="TResolver">The type of the resolver.</typeparam>
     /// <param name="namedFormat">The named format.</param>
-    /// <param name="stringComparer">The string comparer.</param>
-    /// <returns>A tuple of the indexed format and name-index pairs.</returns>
-    private static (string Format, IReadOnlyCollection<(string Name, int Index)> Names, IReadOnlyList<string> UnknownNames) ConvertToIndexedFormat(IReadOnlyList<string> names, string namedFormat, StringComparer stringComparer)
+    /// <param name="resolver">The resolver that maps each name or index to the index to write, or -1 to keep it as written.</param>
+    /// <param name="indexedFormat">The indexed format.</param>
+    /// <returns><c>true</c> if the braces and format items are well-formed, otherwise <c>false</c>. Alignments and formats are not checked.</returns>
+    private static bool TryConvertToIndexedFormat<TResolver>(string namedFormat, ref TResolver resolver, [NotNullWhen(true)] out string? indexedFormat)
+        where TResolver : struct, IHoleResolver
     {
-        var unknownNames = new List<string>();
-        var namesAndIndices = new HashSet<(string Name, int Index)>();
-        var indexedFormat = FormatRegex.Replace(
-            namedFormat,
-            match =>
-            {
-                if (string.IsNullOrEmpty(match.Value))
-                {
-                    return match.Value;
-                }
-
-                if (TryGetIndex(names, match.Value, out var index, stringComparer))
-                {
-                    namesAndIndices.Add((match.Value, index));
-                    return index.ToString();
-                }
-
-                if (int.TryParse(match.Value, out index) && TryGetName(names, index, out var name))
-                {
-                    namesAndIndices.Add((name, index));
-                    return match.Value;
-                }
-
-                unknownNames.Add(match.Value);
-                return match.Value;
-            });
-
-        return (indexedFormat, namesAndIndices, unknownNames);
-    }
-
-    /// <summary>
-    /// Gets the name.
-    /// </summary>
-    /// <param name="names">The names.</param>
-    /// <param name="index">The index.</param>
-    /// <param name="name">The name.</param>
-    /// <returns>
-    /// A value indicating whether the name was found.
-    /// </returns>
-    private static bool TryGetName(IReadOnlyList<string> names, int index, [NotNullWhen(true)] out string? name)
-    {
-        if (index < names.Count)
+        StringBuilder? builder = null;
+        var length = namedFormat.Length;
+        var copiedUntil = 0;
+        var position = 0;
+        while ((position = namedFormat.IndexOfAny(Braces, position)) >= 0)
         {
-            name = names[index];
+            var isOpening = namedFormat[position] == '{';
+            if (position + 1 < length && namedFormat[position + 1] == namedFormat[position])
+            {
+                position += 2;
+                continue;
+            }
+
+            if (!isOpening)
+            {
+                indexedFormat = null;
+                return false;
+            }
+
+            var nameStart = ++position;
+            while (position < length && namedFormat[position] is not (',' or ':' or '{' or '}'))
+            {
+                position++;
+            }
+
+            var nameEnd = position;
+            while (position < length && namedFormat[position] is not ('{' or '}'))
+            {
+                position++;
+            }
+
+            if (nameEnd == nameStart || position == length || namedFormat[position] == '{')
+            {
+                indexedFormat = null;
+                return false;
+            }
+
+            position++;
+            var index = resolver.Resolve(namedFormat.Substring(nameStart, nameEnd - nameStart));
+            if (index >= 0)
+            {
+                builder ??= new StringBuilder(length + 8);
+                builder.Append(namedFormat, copiedUntil, nameStart - copiedUntil).Append(index);
+                copiedUntil = nameEnd;
+            }
+        }
+
+        if (builder == null)
+        {
+            indexedFormat = namedFormat;
             return true;
         }
 
-        name = null;
-        return false;
+        indexedFormat = builder.Append(namedFormat, copiedUntil, length - copiedUntil).ToString();
+        return true;
     }
 
-    /// <summary>
-    /// Gets the index.
-    /// </summary>
-    /// <param name="names">The names.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="index">The index.</param>
-    /// <param name="stringComparer">The string comparer.</param>
-    /// <returns>
-    /// A value indicating whether the index was found.
-    /// </returns>
-    private static bool TryGetIndex(IReadOnlyList<string> names, string name, out int index, StringComparer stringComparer)
+    private static FormatException CreateInvalidFormatException(string format)
     {
-        index = names.IndexOf(x => stringComparer.Equals(x, name));
-        return index != -1;
+        return new FormatException($"The string was in an invalid format: {format}");
+    }
+
+    private static bool TryParseIndex(string name, out int index)
+    {
+        return int.TryParse(name, NumberStyles.Integer, CultureInfo.InvariantCulture, out index) && index >= 0;
+    }
+
+    private static int IndexOf(IReadOnlyList<string> names, string name, StringComparer stringComparer)
+    {
+        for (var index = 0; index < names.Count; index++)
+        {
+            if (stringComparer.Equals(names[index], name))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static StringComparer CreateStringComparer(IFormatProvider? formatProvider, bool ignoreCase)
@@ -551,6 +551,11 @@ public readonly struct NamedFormatString
 #if NETSTANDARD1_3
             return new NetStringComparer(cultureInfo.CompareInfo, ignoreCase);
 #else
+            if (!ignoreCase && ReferenceEquals(cultureInfo, CultureInfo.InvariantCulture))
+            {
+                return StringComparer.InvariantCulture;
+            }
+
             return StringComparer.Create(cultureInfo, ignoreCase);
 #endif
         }
@@ -562,16 +567,27 @@ public readonly struct NamedFormatString
         object?[] arguments,
         IReadOnlyCollection<(string Name, int Index)> namesAndIndices)
     {
-        var nullArguments = new List<(string Name, int Index)>(namesAndIndices.Count);
-        foreach (var (name, index) in namesAndIndices.OrderBy(x => x.Index))
+        List<(string Name, int Index)>? nullArguments = null;
+        foreach (var (name, index) in namesAndIndices)
         {
-            if (arguments[index] == null)
+            if (arguments[index] != null)
             {
-                nullArguments.Add((Name: name, Index: index));
+                continue;
             }
+
+            nullArguments ??= [];
+
+            // Insertion keeps the list ordered by index and stable, like OrderBy did.
+            var position = nullArguments.Count;
+            while (position > 0 && nullArguments[position - 1].Index > index)
+            {
+                position--;
+            }
+
+            nullArguments.Insert(position, (Name: name, Index: index));
         }
 
-        return new NullArguments(nullArguments, arguments);
+        return new NullArguments(nullArguments ?? [], arguments);
     }
 
     /// <summary>
@@ -644,6 +660,117 @@ public readonly struct NamedFormatString
         return this.GetEnumerator();
     }
 }
+
+    /// <summary>
+    /// Resolves names and indices against a fixed list of names.
+    /// </summary>
+    private struct KnownNamesResolver : IHoleResolver
+    {
+        private readonly IReadOnlyList<string> names;
+        private readonly StringComparer stringComparer;
+        private List<string>? unknownNames;
+        private HashSet<(string Name, int Index)>? namesAndIndices;
+
+        public KnownNamesResolver(IReadOnlyList<string> names, StringComparer stringComparer)
+        {
+            this.names = names;
+            this.stringComparer = stringComparer;
+        }
+
+        public readonly IReadOnlyList<string> UnknownNames => this.unknownNames ?? (IReadOnlyList<string>)[];
+
+        public readonly IReadOnlyCollection<(string Name, int Index)> NamesAndIndices => this.namesAndIndices ?? (IReadOnlyCollection<(string Name, int Index)>)[];
+
+        public int Resolve(string name)
+        {
+            var index = IndexOf(this.names, name, this.stringComparer);
+            if (index >= 0)
+            {
+                (this.namesAndIndices ??= []).Add((name, index));
+                return index;
+            }
+
+            if (TryParseIndex(name, out index) && index < this.names.Count)
+            {
+                (this.namesAndIndices ??= []).Add((this.names[index], index));
+                return -1;
+            }
+
+            (this.unknownNames ??= []).Add(name);
+            return -1;
+        }
+    }
+
+    /// <summary>
+    /// Resolves names through a function and appends their values to the arguments.
+    /// </summary>
+    private readonly struct NamedValueResolver : IHoleResolver
+    {
+        private readonly IFormatProvider formatProvider;
+        private readonly StringComparer stringComparer;
+        private readonly Func<string, IFormatProvider, R<string?>> getNamedValueFunc;
+        private readonly List<string> names;
+        private readonly HashSet<(string Name, int Index)> namesAndIndices;
+        private readonly HashSet<string> unknownNames;
+
+        public NamedValueResolver(object?[] arguments, IFormatProvider formatProvider, StringComparer stringComparer, Func<string, IFormatProvider, R<string?>> getNamedValueFunc)
+        {
+            this.formatProvider = formatProvider;
+            this.stringComparer = stringComparer;
+            this.getNamedValueFunc = getNamedValueFunc;
+            this.Arguments = new Buffer<object?>(arguments.Length);
+            this.Arguments.Write(arguments);
+            this.names = new List<string>(arguments.Length + 4);
+            for (var index = 0; index < arguments.Length; index++)
+            {
+                this.names.Add(string.Empty);
+            }
+
+            this.namesAndIndices = [];
+            this.unknownNames = [];
+        }
+
+        public Buffer<object?> Arguments { get; }
+
+        public IReadOnlyCollection<(string Name, int Index)> NamesAndIndices => this.namesAndIndices;
+
+        public IReadOnlyCollection<string> UnknownNames => this.unknownNames;
+
+        public int Resolve(string name)
+        {
+            var index = IndexOf(this.names, name, this.stringComparer);
+            if (index >= 0)
+            {
+                this.namesAndIndices.Add((name, index));
+                return index;
+            }
+
+            if (TryParseIndex(name, out index))
+            {
+                if (index < this.names.Count)
+                {
+                    this.namesAndIndices.Add((this.names[index], index));
+                }
+
+                return -1;
+            }
+
+            index = this.Arguments.Length;
+            var result = this.getNamedValueFunc(name, this.formatProvider);
+            if (result.TryGet(out var value))
+            {
+                this.Arguments.Write(value);
+                this.namesAndIndices.Add((name, index));
+                this.names.Add(name);
+                return index;
+            }
+
+            this.unknownNames.Add(name);
+            this.Arguments.Write(string.Empty);
+            this.names.Add(string.Empty);
+            return index;
+        }
+    }
 
 #if NETSTANDARD1_3
     private class NetStringComparer : StringComparer

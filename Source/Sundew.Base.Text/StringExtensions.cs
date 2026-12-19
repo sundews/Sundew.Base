@@ -8,18 +8,24 @@
 namespace Sundew.Base.Text;
 
 using System;
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Extends the string with extension methods.
 /// </summary>
 public static class StringExtensions
 {
-    private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
+#if NET8_0_OR_GREATER
+    /// <summary>
+    /// The characters for which <see cref="char.IsWhiteSpace(char)"/> is <c>true</c>.
+    /// </summary>
+    private static readonly SearchValues<char> WhitespaceCharacters = SearchValues.Create(
+        "\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000");
+#endif
 
     /// <summary>
     /// Determines whether [is null or empty] [the specified input].
@@ -46,10 +52,10 @@ public static class StringExtensions
     }
 
     /// <summary>
-    /// Removes the whitespace.
+    /// Removes the whitespace, meaning every character for which <see cref="char.IsWhiteSpace(char)"/> is <c>true</c>.
     /// </summary>
     /// <param name="input">The input.</param>
-    /// <returns>A new containing no whitespace.</returns>
+    /// <returns>The input without whitespace, or the input itself when it contains none.</returns>
     public static string RemoveWhitespace(this string input)
     {
         if (string.IsNullOrEmpty(input))
@@ -57,7 +63,45 @@ public static class StringExtensions
             return input;
         }
 
-        return WhitespaceRegex.Replace(input, string.Empty);
+        var remaining = input.AsSpan();
+        var index = IndexOfWhitespace(remaining);
+        if (index < 0)
+        {
+            return input;
+        }
+
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP
+        const int maxStackLength = 256;
+        char[]? rentedBuffer = null;
+        Span<char> buffer = input.Length <= maxStackLength
+            ? stackalloc char[maxStackLength]
+            : (rentedBuffer = ArrayPool<char>.Shared.Rent(input.Length));
+#else
+        var array = new char[input.Length];
+        Span<char> buffer = array;
+#endif
+        var written = 0;
+        while (index >= 0)
+        {
+            remaining.Slice(0, index).CopyTo(buffer.Slice(written));
+            written += index;
+            remaining = remaining.Slice(index + 1);
+            index = IndexOfWhitespace(remaining);
+        }
+
+        remaining.CopyTo(buffer.Slice(written));
+        written += remaining.Length;
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP
+        var result = new string(buffer.Slice(0, written));
+        if (rentedBuffer != null)
+        {
+            ArrayPool<char>.Shared.Return(rentedBuffer);
+        }
+
+        return result;
+#else
+        return new string(array, 0, written);
+#endif
     }
 
     /// <summary>
@@ -267,6 +311,23 @@ public static class StringExtensions
         var stringBuilder = new StringBuilder();
         stringBuilder.Append(value, length, paddingCharacter, alignment, limit);
         return stringBuilder.ToString();
+    }
+
+    private static int IndexOfWhitespace(ReadOnlySpan<char> text)
+    {
+#if NET8_0_OR_GREATER
+        return text.IndexOfAny(WhitespaceCharacters);
+#else
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (char.IsWhiteSpace(text[index]))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+#endif
     }
 
     private static void VerifyBounds(string input, int startIndex, int length)

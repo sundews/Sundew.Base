@@ -10,11 +10,31 @@ namespace Sundew.Base.Text;
 using System;
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Format provider for padding and limiting text.
 /// </summary>
+/// <remarks>
+/// <para>The format of a format item, the text after <c>:</c> in <c>{0:format}</c>, is one of:</para>
+/// <list type="bullet">
+/// <item><description>
+/// <c>Length,PaddingCharacter Alignment Limit[LimitMarker][:ValueFormat]</c>, for example <c>{0:12,-=&lt;&gt;D:N2}</c>, which formats the value,
+/// pads it to Length characters and cuts it when it is longer:
+/// Length is ASCII digits, PaddingCharacter is any character,
+/// Alignment is <c>&lt;</c> (left), <c>&gt;</c> (right), <c>=</c> or <c>=&lt;</c> (centre, extra padding on the right) or <c>=&gt;</c> (centre, extra padding on the left),
+/// Limit is <c>&lt;</c> (cut the start) or <c>&gt;</c> (cut the end),
+/// LimitMarker is either <c>|</c> followed by the text that marks the cut, up to the next <c>:</c>, or a single <c>D</c> (three dots) or <c>E</c> (an ellipsis),
+/// and ValueFormat is the rest of the format, passed to the value.
+/// Alignment and limit are mirrored for right-to-left cultures.
+/// </description></item>
+/// <item><description><c>ValueFormat</c> or <c>:ValueFormat</c>, for example <c>{0:N2}</c> or <c>{0::N2}</c>, which only formats the value. A value format that starts with <c>:</c> must be written as <c>::</c>.</description></item>
+/// <item><description>No format, for example <c>{0}</c>, which formats the value as <see cref="string.Format(IFormatProvider, string, object)"/> would.</description></item>
+/// </list>
+/// <para>
+/// A format that starts with ASCII digits, <c>,</c>, any character and <c>&lt;</c>, <c>&gt;</c> or <c>=</c> is read as the first form,
+/// and a <see cref="FormatException"/> is thrown when the rest does not follow it.
+/// </para>
+/// </remarks>
 /// <seealso cref="System.IFormatProvider" />
 /// <seealso cref="System.ICustomFormatter" />
 public class AlignAndLimitFormatProvider : IFormatProvider, ICustomFormatter
@@ -24,20 +44,9 @@ public class AlignAndLimitFormatProvider : IFormatProvider, ICustomFormatter
     private const string AlignCenterRight = "=>";
     private const string Left = "<";
     private const string Right = ">";
-    private const string AlignAndLimit = nameof(AlignAndLimit);
-    private const string Length = nameof(Length);
-    private const string PaddingCharacter = nameof(PaddingCharacter);
-    private const string Alignment = nameof(Alignment);
-    private const string Limit = nameof(Limit);
-    private const string LimitString = nameof(LimitString);
-    private const string LimitMode = nameof(LimitMode);
-    private const string ValueFormat = nameof(ValueFormat);
     private const string Dots = "D";
     private const string Epsilon = "E";
     private const string FormatPlaceholder = "{0}";
-
-    private static readonly Regex AlignmentRegex =
-        new(@"(?<AlignAndLimit>(?<Length>\d+),(?<PaddingCharacter>.)(?<Alignment>[=\<\>](?:\<|\>)?)(?<Limit>\<|\>)(?:\|(?<LimitString>\w+)|(?<LimitMode>\w))?)?(?:\:(?<ValueFormat>\w+))?", RegexOptions.Compiled);
 
     private readonly IFormatProvider formatProvider;
 
@@ -69,29 +78,18 @@ public class AlignAndLimitFormatProvider : IFormatProvider, ICustomFormatter
     /// </returns>
     public string Format(string? format, object? arg, IFormatProvider? formatProvider)
     {
-        if (format == null)
+        var specification = FormatSpecification.Parse(format);
+        if (specification.Length == null)
         {
-            return string.Empty;
+            return GetValue(arg, specification.ValueFormat, this.formatProvider);
         }
 
-        var match = AlignmentRegex.Match(format);
-        if (!match.Success)
-        {
-            throw new FormatException(
-                $"The format: {format} was invalid{Environment.NewLine}Expected format: <Length>,<PaddingCharacter><Alignment (=|<|>[<|>])><Limit (<|>)>[<LimitString (|<string|D|E)>][:<ValueFormat>]");
-        }
-
-        if (!match.Groups[AlignAndLimit].Success)
-        {
-            return string.Format(this.formatProvider, match.Groups[ValueFormat].Value, arg);
-        }
-
-        var length = int.Parse(match.Groups[Length].Value, CultureInfo.InvariantCulture);
-        var paddingCharacter = match.Groups[PaddingCharacter].Value[0];
-        var alignment = GetAlignment(match.Groups[Alignment].Value);
-        var limit = GetLimit(match.Groups[Limit].Value, match.Groups[LimitMode], match.Groups[LimitString]);
+        var length = int.Parse(specification.Length, CultureInfo.InvariantCulture);
+        var paddingCharacter = specification.PaddingCharacter;
+        var alignment = GetAlignment(specification.Alignment!);
+        var limit = GetLimit(specification.Limit!, specification.LimitMode, specification.LimitString);
         var stringBuilder = new StringBuilder();
-        string value = GetValue(arg, match.Groups[ValueFormat], this.formatProvider);
+        string value = GetValue(arg, specification.ValueFormat, this.formatProvider);
 
         var isRightToLeft = this.formatProvider is CultureInfo cultureInfo && cultureInfo.TextInfo.IsRightToLeft;
         return stringBuilder.Append(value, length, paddingCharacter, alignment, limit, isRightToLeft).ToString();
@@ -114,19 +112,27 @@ public class AlignAndLimitFormatProvider : IFormatProvider, ICustomFormatter
         return default!;
     }
 
-    private static string GetValue(object? value, Group valueFormatGroup, IFormatProvider? formatProvider)
+    private static string GetValue(object? value, string? valueFormat, IFormatProvider? formatProvider)
     {
         value ??= string.Empty;
 
-        if (valueFormatGroup.Success)
+        if (!string.IsNullOrEmpty(valueFormat))
         {
-            return value is IFormattable formattable ? formattable.ToString(valueFormatGroup.Value, formatProvider) : string.Format(formatProvider, $"{{0:{valueFormatGroup.Value}}}", value);
+            if (value is IFormattable formattable)
+            {
+                return formattable.ToString(valueFormat, formatProvider);
+            }
+
+            // Like string.Format, without building a composite format from the value format, which may contain braces.
+            return formatProvider?.GetFormat(typeof(ICustomFormatter)) is ICustomFormatter customFormatter
+                ? customFormatter.Format(valueFormat, value, formatProvider) ?? value.ToString() ?? string.Empty
+                : value.ToString() ?? string.Empty;
         }
 
         return string.Format(formatProvider, FormatPlaceholder, value);
     }
 
-    private static Limit GetLimit(string limit, Group limitModeGroup, Group limitStringGroup)
+    private static Limit GetLimit(string limit, string? limitMode, string? limitString)
     {
         var isLeft = limit switch
         {
@@ -135,19 +141,19 @@ public class AlignAndLimitFormatProvider : IFormatProvider, ICustomFormatter
             _ => throw new FormatException($"Invalid limit: {limit}.{Environment.NewLine}Supported values: >, <"),
         };
 
-        if (limitStringGroup.Success)
+        if (limitString != null)
         {
-            return Text.Limit.With(isLeft, limitStringGroup.Value);
+            return Text.Limit.With(isLeft, limitString);
         }
 
-        if (limitModeGroup.Success)
+        if (limitMode != null)
         {
-            return limitModeGroup.Value switch
+            return limitMode switch
             {
                 Dots => Text.Limit.WithDots(isLeft),
                 Epsilon => Text.Limit.WithEpsilon(isLeft),
                 _ => throw new FormatException(
-                    $"Invalid limit mode: {limitModeGroup.Value}.{Environment.NewLine}Supported values: E=>Epsilon, D=>Dots"),
+                    $"Invalid limit mode: {limitMode}.{Environment.NewLine}Supported values: E=>Epsilon, D=>Dots"),
             };
         }
 
@@ -165,5 +171,167 @@ public class AlignAndLimitFormatProvider : IFormatProvider, ICustomFormatter
             Left => Text.Alignment.Left,
             _ => throw new FormatException($"Invalid alignment: {value}.{Environment.NewLine}Supported values: =>, =<, >, <"),
         };
+    }
+
+    /// <summary>
+    /// The parts of a format, as described on <see cref="AlignAndLimitFormatProvider"/>.
+    /// </summary>
+    private readonly struct FormatSpecification
+    {
+        private const string ExpectedFormat = "<Length>,<PaddingCharacter><Alignment (< | > | = | =< | =>)><Limit (< | >)>[|<LimitString> or <LimitMode (D | E)>][:<ValueFormat>]";
+
+        private FormatSpecification(string? length, char paddingCharacter, string? alignment, string? limit, string? limitString, string? limitMode, string? valueFormat)
+        {
+            this.Length = length;
+            this.PaddingCharacter = paddingCharacter;
+            this.Alignment = alignment;
+            this.Limit = limit;
+            this.LimitString = limitString;
+            this.LimitMode = limitMode;
+            this.ValueFormat = valueFormat;
+        }
+
+        /// <summary>
+        /// Gets the length digits, or <c>null</c> when the format has no alignment and limit part.
+        /// </summary>
+        public string? Length { get; }
+
+        /// <summary>
+        /// Gets the padding character.
+        /// </summary>
+        public char PaddingCharacter { get; }
+
+        /// <summary>
+        /// Gets the alignment text.
+        /// </summary>
+        public string? Alignment { get; }
+
+        /// <summary>
+        /// Gets the limit text.
+        /// </summary>
+        public string? Limit { get; }
+
+        /// <summary>
+        /// Gets the text that marks where the value was cut, or <c>null</c>.
+        /// </summary>
+        public string? LimitString { get; }
+
+        /// <summary>
+        /// Gets the limit mode, or <c>null</c>.
+        /// </summary>
+        public string? LimitMode { get; }
+
+        /// <summary>
+        /// Gets the format for the value, or <c>null</c>.
+        /// </summary>
+        public string? ValueFormat { get; }
+
+        /// <summary>
+        /// Parses the specified format.
+        /// </summary>
+        /// <param name="format">The format.</param>
+        /// <returns>The format specification.</returns>
+        /// <exception cref="FormatException">Text that is not a value format follows the alignment and limit part.</exception>
+        public static FormatSpecification Parse(string? format)
+        {
+            if (string.IsNullOrEmpty(format))
+            {
+                return default;
+            }
+
+            var position = 0;
+            if (!TryParseAlignAndLimit(format!, ref position, out var lengthEnd, out var alignmentStart, out var limitStart))
+            {
+                if (alignmentStart > 0)
+                {
+                    throw new FormatException($"The format: {format} is missing a limit at index {position}.{Environment.NewLine}Expected format: {ExpectedFormat}");
+                }
+
+                // Only a value format, with the leading ':' of earlier versions still accepted.
+                return new FormatSpecification(null, default, null, null, null, null, format![0] == ':' ? format.Substring(1) : format);
+            }
+
+            string? limitString = null;
+            string? limitMode = null;
+            if (position < format!.Length && format[position] == '|')
+            {
+                var limitStringStart = position + 1;
+                position = format.IndexOf(':', limitStringStart);
+                if (position < 0)
+                {
+                    position = format.Length;
+                }
+
+                limitString = format.Substring(limitStringStart, position - limitStringStart);
+            }
+            else if (position < format.Length && format[position] != ':')
+            {
+                limitMode = format.Substring(position, 1);
+                position++;
+            }
+
+            string? valueFormat = null;
+            if (position < format.Length)
+            {
+                if (format[position] != ':')
+                {
+                    throw new FormatException($"The format: {format} was invalid at index {position}.{Environment.NewLine}Expected format: {ExpectedFormat}");
+                }
+
+                valueFormat = format.Substring(position + 1);
+            }
+
+            return new FormatSpecification(
+                format.Substring(0, lengthEnd),
+                format[lengthEnd + 1],
+                format.Substring(alignmentStart, limitStart - alignmentStart),
+                format.Substring(limitStart, 1),
+                limitString,
+                limitMode,
+                valueFormat);
+        }
+
+        /// <summary>
+        /// Tries to parse the alignment and limit part.
+        /// </summary>
+        /// <returns><c>true</c> if the part was found; otherwise <c>false</c>, with <paramref name="alignmentStart"/> above zero when the format has length, padding and alignment, but no limit.</returns>
+        private static bool TryParseAlignAndLimit(string format, ref int position, out int lengthEnd, out int alignmentStart, out int limitStart)
+        {
+            alignmentStart = 0;
+            limitStart = 0;
+            while (position < format.Length && format[position] is >= '0' and <= '9')
+            {
+                position++;
+            }
+
+            lengthEnd = position;
+            if (lengthEnd == 0 || position + 2 >= format.Length || format[position] != ',' || !IsAlignOrLimit(format[position + 2], true))
+            {
+                return false;
+            }
+
+            alignmentStart = position + 2;
+            position = alignmentStart + 1;
+
+            // The second alignment character is only taken when a limit character follows it.
+            if (position + 1 < format.Length && IsAlignOrLimit(format[position], false) && IsAlignOrLimit(format[position + 1], false))
+            {
+                position++;
+            }
+
+            if (position >= format.Length || !IsAlignOrLimit(format[position], false))
+            {
+                return false;
+            }
+
+            limitStart = position;
+            position++;
+            return true;
+        }
+
+        private static bool IsAlignOrLimit(char character, bool allowCenter)
+        {
+            return character is '<' or '>' || (allowCenter && character == '=');
+        }
     }
 }
