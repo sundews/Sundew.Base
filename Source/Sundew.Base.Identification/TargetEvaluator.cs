@@ -295,11 +295,24 @@ internal static class TargetEvaluator
     }
 
     [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    private static bool IsMatch(Type keyType, Type valueType, ComplexValue entry, IFormatProvider formatProvider, bool acceptText)
+    {
+        return entry.Items is [{ Name: ValueConverter.EntryKey } key, { Name: ValueConverter.EntryValue } value]
+               && IsMatch(keyType, key.ValueId, formatProvider, acceptText)
+               && IsMatch(valueType, value.ValueId, formatProvider, acceptText);
+    }
+
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
     private static bool IsMatch(Type parameterType, ArrayValue arrayValue, IFormatProvider formatProvider, bool acceptText)
     {
         if (parameterType == typeof(object))
         {
             return acceptText;
+        }
+
+        if (ValueConverter.GetEntryTypes(parameterType) is var (keyType, valueType))
+        {
+            return arrayValue.Items.All(x => x.Value is ComplexValue entry && IsMatch(keyType, valueType, entry, formatProvider, acceptText));
         }
 
         var itemType = ValueConverter.GetItemType(parameterType) ?? typeof(object);
@@ -316,7 +329,7 @@ internal static class TargetEvaluator
             ScalarValue scalarValue => valueType == typeof(string) || valueType == typeof(object)
                 ? acceptText
                 : CanParse(valueType, scalarValue.Value, formatProvider),
-            ComplexValue => false,
+            ComplexValue complexValue => ValueConverter.GetEntryTypes(valueType) is var (entryKeyType, entryValueType) && IsMatch(entryKeyType, entryValueType, complexValue, formatProvider, acceptText),
             ArrayValue arrayValue => IsMatch(parameterType, arrayValue, formatProvider, acceptText),
         };
     }

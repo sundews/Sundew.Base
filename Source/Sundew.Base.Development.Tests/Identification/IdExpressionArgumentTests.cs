@@ -52,6 +52,12 @@ public class IdExpressionArgumentTests
         void Select(IReadOnlyList<string> names);
 
         void Select(List<IdTests.Position> positions);
+
+        void Select(IReadOnlyDictionary<string, int> counts);
+
+        void Select(Dictionary<int, IdTests.Position> positionsById);
+
+        void Filter(Filter filter);
     }
 
     [Test]
@@ -154,6 +160,25 @@ public class IdExpressionArgumentTests
         }
     }
 
+    [Test]
+    public void From_When_ArgumentIsADictionary_Then_EntriesShouldBeWrittenAndOverloadShouldBeFound()
+    {
+        var counts = new Dictionary<string, int> { ["a"] = 1, ["b&c"] = 2 };
+        var positions = new Dictionary<int, IdTests.Position> { [7] = new(1, 2) };
+
+        using (new AssertionScope())
+        {
+            Verify(x => x.Select(counts), "Select(counts=[(Key=a&Value=1),(Key=b%26c&Value=2)])", typeof(IReadOnlyDictionary<string, int>));
+            Verify(x => x.Select(positions), $"Select(positionsById=[(Key=7&Value!IdTests+Position{TestTypes}(X=1&Y=2))])", typeof(Dictionary<int, IdTests.Position>));
+        }
+    }
+
+    [Test]
+    public void From_When_ConstructorHasNoArguments_Then_IdShouldBeParsable()
+    {
+        Verify(x => x.Filter(new Filter()), $"Filter(filter!IdExpressionArgumentTests+Filter{TestTypes}())", typeof(Filter));
+    }
+
     private static Id Verify(Expression<Action<ITarget>> expression, string expectedPath, Type expectedInputType)
     {
         var result = Id.From(expression);
@@ -163,6 +188,8 @@ public class IdExpressionArgumentTests
         result.TryGetInputTypes().Value.Should().Equal([expectedInputType]);
         return result;
     }
+
+    public sealed record Filter;
 
     public sealed record Place(InstanceId Id) : IIdentifiable<InstanceId>;
 

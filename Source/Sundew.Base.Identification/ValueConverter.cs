@@ -9,6 +9,8 @@ namespace Sundew.Base.Identification;
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using Sundew.Base.Collections.Immutable;
@@ -18,6 +20,12 @@ using Sundew.Base.Collections.Immutable;
 /// </summary>
 internal static class ValueConverter
 {
+    /// <summary>The name of the key of a dictionary entry.</summary>
+    public const string EntryKey = nameof(KeyValuePair<,>.Key);
+
+    /// <summary>The name of the value of a dictionary entry.</summary>
+    public const string EntryValue = nameof(KeyValuePair<,>.Value);
+
     /// <summary>
     /// Gets the metadata for a value.
     /// </summary>
@@ -29,6 +37,7 @@ internal static class ValueConverter
     /// <summary>
     /// Converts the value to a <see cref="ValueId"/>.
     /// A list is converted to its items and gets no metadata itself, as the type of a list is an implementation detail.
+    /// A dictionary is a list of entries with a key and a value.
     /// An item that is a <see cref="ValueId"/> already is used as given.
     /// </summary>
     /// <param name="value">The value.</param>
@@ -58,7 +67,13 @@ internal static class ValueConverter
                 break;
             case IEnumerable enumerable:
                 var itemType = GetItemType(knownType) ?? GetItemType(value.GetType()) ?? typeof(object);
-                return new ValueId(null, new ArrayValue(enumerable.Cast<object?>().Select(x => x as ValueId ?? ToValueId(x, itemType, options, getMetadata)).ToArray().ToValueArray()));
+                return new ValueId(null, new ArrayValue(enumerable.Cast<object?>().Select(x => ToItem(x, itemType, options, getMetadata)).ToArray().ToValueArray()));
+            case DictionaryEntry entry:
+                result = ToEntry(entry.Key, typeof(object), entry.Value, typeof(object), options, getMetadata);
+                break;
+            case not null when GetEntryTypes(value.GetType()) is var (keyType, valueType) && GetEntry(value) is var (key, entryValue):
+                result = ToEntry(key, keyType, entryValue, valueType, options, getMetadata);
+                break;
             default:
                 result = new ScalarValue(value.ToString() ?? string.Empty);
                 break;
@@ -101,5 +116,38 @@ internal static class ValueConverter
         }
 
         return IsList(listType) && listType.IsGenericType && listType.GetGenericArguments() is [var itemType] ? itemType : null;
+    }
+
+    /// <summary>
+    /// Gets the types of the key and the value of a dictionary or a <see cref="KeyValuePair{TKey,TValue}"/>.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The types, or <c>null</c> if the type is neither.</returns>
+    public static (Type KeyType, Type ValueType)? GetEntryTypes(Type type)
+    {
+        var hasEntries = type.IsGenericType && (IsList(type) || type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>));
+        return hasEntries && type.GetGenericArguments() is [var keyType, var valueType] ? (keyType, valueType) : null;
+    }
+
+    private static ComplexValue ToEntry(object? key, Type keyType, object? value, Type valueType, ValueIdOptions options, GetMetadata getMetadata)
+    {
+        return new ComplexValue(new[]
+        {
+            new Argument(EntryKey, ToItem(key, keyType, options, getMetadata)),
+            new Argument(EntryValue, ToItem(value, valueType, options, getMetadata)),
+        }.ToValueArray());
+    }
+
+    private static ValueId ToItem(object? value, Type knownType, ValueIdOptions options, GetMetadata getMetadata)
+    {
+        return value as ValueId ?? ToValueId(value, knownType, options, getMetadata);
+    }
+
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(KeyValuePair<,>))]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The type is always a KeyValuePair, whose properties are kept by the DynamicDependency.")]
+    private static (object? Key, object? Value) GetEntry(object keyValuePair)
+    {
+        var type = keyValuePair.GetType();
+        return (type.GetProperty(EntryKey)!.GetValue(keyValuePair), type.GetProperty(EntryValue)!.GetValue(keyValuePair));
     }
 }

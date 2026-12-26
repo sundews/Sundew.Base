@@ -10,7 +10,6 @@ namespace Sundew.Base.Identification;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Linq.Expressions;
 using System.Text;
 using Sundew.Base.Identification.Parsing;
@@ -129,7 +128,7 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// <returns>A new <see cref="Id"/>.</returns>
     public static Id From<TSource>(Expression<Action<TSource>> targetExpression, IIdentifiable<ValueId> value, IFormatProvider? formatProvider = null)
     {
-        var (source, path, valueId) = ExpressionEvaluator.From(targetExpression, formatProvider, ValueConverter.GetId(value, new ValueIdOptions(formatProvider ?? CultureInfo.InvariantCulture)));
+        var (source, path, valueId) = ExpressionEvaluator.From(targetExpression, formatProvider, ValueConverter.GetId(value, new ValueIdOptions(formatProvider)));
         return new Id(source, path, valueId);
     }
 
@@ -143,7 +142,7 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// <returns>A new <see cref="Id"/>.</returns>
     public static Id From<TSource>(Expression<Func<TSource, object>> targetExpression, IIdentifiable<ValueId> value, IFormatProvider? formatProvider = null)
     {
-        var target = ExpressionEvaluator.From(targetExpression, formatProvider, ValueConverter.GetId(value, new ValueIdOptions(formatProvider ?? CultureInfo.InvariantCulture)));
+        var target = ExpressionEvaluator.From(targetExpression, formatProvider, ValueConverter.GetId(value, new ValueIdOptions(formatProvider)));
         return new Id(target.Source, target.Path, target.Arguments);
     }
 

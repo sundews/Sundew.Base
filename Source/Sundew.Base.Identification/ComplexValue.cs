@@ -25,12 +25,10 @@ public sealed partial record ComplexValue(ValueArray<Argument> Items) : IValue
     /// <param name="appendOptions">The append options.</param>
     public void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions)
     {
-        stringBuilder.AppendItems(
-            this.Items,
-            (stringBuilder) => stringBuilder.If(!appendOptions.IsRoot, builder => builder.Append(Grammar.GroupStart)),
-            (stringBuilder, arg) => arg.AppendInto(stringBuilder, appendOptions with { IsRoot = false }),
-            (stringBuilder) => stringBuilder.If(!appendOptions.IsRoot, builder => builder.Append(Grammar.GroupEnd)),
-            Grammar.ArgumentSeparator);
+        // The group is also written for an object without values, as nothing at all would be read as an empty string.
+        stringBuilder.If(!appendOptions.IsRoot, builder => builder.Append(Grammar.GroupStart));
+        stringBuilder.AppendItems(this.Items, (stringBuilder, arg) => arg.AppendInto(stringBuilder, appendOptions with { IsRoot = false }), Grammar.ArgumentSeparator);
+        stringBuilder.If(!appendOptions.IsRoot, builder => builder.Append(Grammar.GroupEnd));
     }
 
     /// <summary>

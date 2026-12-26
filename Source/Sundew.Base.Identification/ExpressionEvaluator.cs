@@ -9,7 +9,6 @@ namespace Sundew.Base.Identification;
 
 using System;
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -29,7 +28,6 @@ internal static class ExpressionEvaluator
     /// <returns>A new <see cref="Path"/>.</returns>
     public static (Source Source, Path Path, Arguments? Arguments) From(LambdaExpression pathExpression, IFormatProvider? formatProvider, ValueId? valueId = null)
     {
-        formatProvider ??= CultureInfo.InvariantCulture;
         var isUsed = false;
         var segments = ImmutableArray.CreateBuilder<Segment>();
         var source = Source.FromType(pathExpression.Parameters.First().Type);

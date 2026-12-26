@@ -149,7 +149,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
     }
 
     /// <summary>
-    /// Converts the specified initial value to a value of the specified type, using the current instance as context.
+    /// Converts the specified initial value to a value of the specified type, using the current instance as context and the invariant culture.
     /// </summary>
     /// <typeparam name="TValue">The type of the value to convert. Must implement the <see cref="IIdentifiable{TValue}"/> interface.</typeparam>
     /// <param name="defaultValue">The default value to be converted. Must be of type TValue.</param>
@@ -157,7 +157,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
     public TValue ToValue<TValue>(TValue defaultValue)
         where TValue : IValueIdentifiable<TValue>
     {
-        return TValue.From(defaultValue, this, CultureInfo.CurrentCulture);
+        return TValue.From(defaultValue, this, CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -165,7 +165,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
     /// <param name="defaultValue">The default value.</param>
-    /// <param name="formatProvider">The format provider.</param>
+    /// <param name="formatProvider">The format provider, <c>null</c> uses the invariant culture.</param>
     /// <param name="referenceName">The argument name.</param>
     /// <returns>The retrieved value or the default value.</returns>
     public TValue GetScalar<TValue>(TValue defaultValue, IFormatProvider? formatProvider, [CallerArgumentExpression(nameof(defaultValue))] string? referenceName = null)
@@ -189,7 +189,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
                 return defaultValue;
             }
 
-            return TValue.Parse(GetRawString(argument.ValueId.Value), formatProvider);
+            return ParseScalar<TValue>(argument.ValueId, formatProvider);
         }
 
         return defaultValue;
@@ -200,7 +200,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
     /// <param name="defaultValue">The default value.</param>
-    /// <param name="formatProvider">The format provider.</param>
+    /// <param name="formatProvider">The format provider, <c>null</c> uses the invariant culture.</param>
     /// <param name="referenceName">The argument name.</param>
     /// <returns>The retrieved value or the default value.</returns>
     public TValue GetValue<TValue>(TValue defaultValue, IFormatProvider? formatProvider, [CallerArgumentExpression(nameof(defaultValue))] string? referenceName = null)
@@ -224,7 +224,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
                 return defaultValue;
             }
 
-            return TValue.From(defaultValue, argument.ValueId, formatProvider);
+            return TValue.From(defaultValue, argument.ValueId, formatProvider ?? CultureInfo.InvariantCulture);
         }
 
         return defaultValue;
@@ -235,13 +235,13 @@ public sealed record ValueId(string? Metadata, IValue Value)
     /// </summary>
     /// <typeparam name="TValue">The type of the items.</typeparam>
     /// <param name="defaultValue">The default value.</param>
-    /// <param name="formatProvider">The format provider.</param>
+    /// <param name="formatProvider">The format provider, <c>null</c> uses the invariant culture.</param>
     /// <param name="referenceName">The argument name.</param>
     /// <returns>The retrieved items, or the default value if there is no list with the name. An item that was <c>null</c> is <c>default</c>.</returns>
     public IReadOnlyList<TValue> GetScalars<TValue>(IReadOnlyList<TValue> defaultValue, IFormatProvider? formatProvider, [CallerArgumentExpression(nameof(defaultValue))] string? referenceName = null)
         where TValue : IParsable<TValue>
     {
-        return this.GetItems(defaultValue, referenceName, x => TValue.Parse(GetRawString(x.Value), formatProvider));
+        return this.GetItems(defaultValue, referenceName, x => ParseScalar<TValue>(x, formatProvider));
     }
 
     /// <summary>
@@ -250,13 +250,46 @@ public sealed record ValueId(string? Metadata, IValue Value)
     /// <typeparam name="TValue">The type of the items.</typeparam>
     /// <param name="defaultValue">The default value.</param>
     /// <param name="initialItem">The initial value each item is created from.</param>
-    /// <param name="formatProvider">The format provider.</param>
+    /// <param name="formatProvider">The format provider, <c>null</c> uses the invariant culture.</param>
     /// <param name="referenceName">The argument name.</param>
     /// <returns>The retrieved items, or the default value if there is no list with the name. An item that was <c>null</c> is <c>default</c>.</returns>
     public IReadOnlyList<TValue> GetValues<TValue>(IReadOnlyList<TValue> defaultValue, TValue initialItem, IFormatProvider? formatProvider, [CallerArgumentExpression(nameof(defaultValue))] string? referenceName = null)
         where TValue : IValueIdentifiable<TValue>
     {
-        return this.GetItems(defaultValue, referenceName, x => TValue.From(initialItem, x, formatProvider));
+        return this.GetItems(defaultValue, referenceName, x => TValue.From(initialItem, x, formatProvider ?? CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Gets a dictionary of scalars from the arguments. If the default value is a <see cref="Dictionary{TKey,TValue}"/>, its comparer is used for the keys.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <param name="defaultValue">The default value.</param>
+    /// <param name="formatProvider">The format provider, <c>null</c> uses the invariant culture.</param>
+    /// <param name="referenceName">The argument name.</param>
+    /// <returns>The retrieved entries, or the default value if there is no dictionary with the name. A value that was <c>null</c> is <c>default</c>.</returns>
+    public IReadOnlyDictionary<TKey, TValue> GetScalarDictionary<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> defaultValue, IFormatProvider? formatProvider, [CallerArgumentExpression(nameof(defaultValue))] string? referenceName = null)
+        where TKey : IParsable<TKey>
+        where TValue : IParsable<TValue>
+    {
+        return this.GetEntries(defaultValue, referenceName, formatProvider, x => ParseScalar<TValue>(x, formatProvider));
+    }
+
+    /// <summary>
+    /// Gets a dictionary from the arguments, where each value has its own <see cref="ValueId"/>. If the default value is a <see cref="Dictionary{TKey,TValue}"/>, its comparer is used for the keys.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <param name="defaultValue">The default value.</param>
+    /// <param name="initialValue">The initial value each value is created from.</param>
+    /// <param name="formatProvider">The format provider, <c>null</c> uses the invariant culture.</param>
+    /// <param name="referenceName">The argument name.</param>
+    /// <returns>The retrieved entries, or the default value if there is no dictionary with the name. A value that was <c>null</c> is <c>default</c>.</returns>
+    public IReadOnlyDictionary<TKey, TValue> GetValueDictionary<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> defaultValue, TValue initialValue, IFormatProvider? formatProvider, [CallerArgumentExpression(nameof(defaultValue))] string? referenceName = null)
+        where TKey : IParsable<TKey>
+        where TValue : IValueIdentifiable<TValue>
+    {
+        return this.GetEntries(defaultValue, referenceName, formatProvider, x => TValue.From(initialValue, x, formatProvider ?? CultureInfo.InvariantCulture));
     }
 
     /// <summary>
@@ -280,6 +313,12 @@ public sealed record ValueId(string? Metadata, IValue Value)
 
         valueId = null;
         return false;
+    }
+
+    private static TValue ParseScalar<TValue>(ValueId valueId, IFormatProvider? formatProvider)
+        where TValue : IParsable<TValue>
+    {
+        return TValue.Parse(GetRawString(valueId.Value), formatProvider ?? CultureInfo.InvariantCulture);
     }
 
     private static string GetRawString(IValue value)
@@ -315,13 +354,41 @@ public sealed record ValueId(string? Metadata, IValue Value)
 
     private IReadOnlyList<TValue> GetItems<TValue>(IReadOnlyList<TValue> defaultValue, string? referenceName, Func<ValueId, TValue> getItem)
     {
+        return this.TryGetArray(referenceName, out var arrayValue)
+            ? arrayValue.Items.Select(x => IsNull(x) ? default! : getItem(x)).ToArray()
+            : defaultValue;
+    }
+
+    private IReadOnlyDictionary<TKey, TValue> GetEntries<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> defaultValue, string? referenceName, IFormatProvider? formatProvider, Func<ValueId, TValue> getValue)
+        where TKey : IParsable<TKey>
+    {
+        if (!this.TryGetArray(referenceName, out var arrayValue))
+        {
+            return defaultValue;
+        }
+
+        var result = new Dictionary<TKey, TValue>(arrayValue.Items.Count, (defaultValue as Dictionary<TKey, TValue>)?.Comparer);
+        foreach (var entry in arrayValue.Items)
+        {
+            if (!entry.TryGetValueId(ValueConverter.EntryKey, out var key) || !entry.TryGetValueId(ValueConverter.EntryValue, out var value))
+            {
+                throw new FormatException($"The entry: {entry} has no {ValueConverter.EntryKey} or no {ValueConverter.EntryValue}.");
+            }
+
+            result[ParseScalar<TKey>(key, formatProvider)] = IsNull(value) ? default! : getValue(value);
+        }
+
+        return result;
+    }
+
+    private bool TryGetArray(string? referenceName, [NotNullWhen(true)] out ArrayValue? arrayValue)
+    {
         if (!referenceName.HasValue)
         {
             throw new NotSupportedException("ReferenceName should be filled by compiler.");
         }
 
-        return this.TryGetValueId(referenceName, out var valueId) && valueId.Value is ArrayValue arrayValue
-            ? arrayValue.Items.Select(x => IsNull(x) ? default! : getItem(x)).ToArray()
-            : defaultValue;
+        arrayValue = this.TryGetValueId(referenceName, out var valueId) ? valueId.Value as ArrayValue : null;
+        return arrayValue.HasValue;
     }
 }

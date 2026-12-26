@@ -78,6 +78,18 @@ public class ValueIdListTests
     }
 
     [Test]
+    public void GetValues_When_ItemsHaveNoValues_Then_TheyShouldNotBeReadAsNull()
+    {
+        var text = ValueId.From(new[] { new Marker(), null }, ValueIdOptions.InvariantWithoutTypeMetadata, (value, builder) => builder.Add(value, "Markers")).ToString();
+
+        using (new AssertionScope())
+        {
+            text.Should().Be("(Markers=[(),^null])");
+            ValueId.Parse(text, null).GetValues([], new Marker(), null, "Markers").Should().Equal(new Marker(), null!);
+        }
+    }
+
+    [Test]
     public void Add_When_ItemsAreValueIds_Then_TheyShouldBeNestedAsGiven()
     {
         var children = new[] { ValueId.Parse("(X=1)", null), ValueId.Parse("!A~B$C=(Y=2)", null) }.ToImmutableArray();
@@ -120,6 +132,15 @@ public class ValueIdListTests
     {
         Id.Parse(text, null).ToString().Should().Be(text);
         IdRoute.Parse(text + ">" + text, null).Path[1].ToString().Should().Be(text);
+    }
+
+    public sealed record Marker : IValueIdentifiable<Marker>
+    {
+        public ValueId Id => this.GetId(default);
+
+        public static Marker From(Marker value, ValueId valueId, IFormatProvider? formatProvider) => value;
+
+        public ValueId GetId(ValueIdOptions options) => ValueId.From(this, options, (_, _) => { });
     }
 
     public sealed record State(

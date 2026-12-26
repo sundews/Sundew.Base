@@ -263,7 +263,7 @@ internal static class IdRouteParser
     private static R<Arguments, IArgumentsError> Arguments(Parser<Tokens> parser)
     {
         var valueIds = ImmutableArray.CreateBuilder<Argument>();
-        while (!parser.IsEnd())
+        while (!parser.IsEnd() && !parser.IsNext(Grammar.GroupEnd))
         {
             var argumentResult = Argument(parser);
             if (argumentResult.IsSuccess)

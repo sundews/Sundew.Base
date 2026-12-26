@@ -38,13 +38,32 @@ public class ValueIdBuilderTests
     }
 
     [Test]
-    public void From_When_OptionsAreDefault_Then_ValuesShouldBeFormattedWithTheCurrentCulture()
+    public void From_When_OptionsAreDefault_Then_ValuesShouldBeInvariant()
     {
         var state = new ScrollState(310.5, 3);
 
         var result = WithCulture(Danish, () => ValueId.From(state, (value, builder) => builder.Add(value.Offset).Add(value.Count)));
 
-        ((ComplexValue)result.Value).Items[0].ValueId.Value.Should().Be(new ScalarValue("310,5"));
+        ((ComplexValue)result.Value).Items[0].ValueId.Value.Should().Be(new ScalarValue("310.5"));
+    }
+
+    [Test]
+    public void ToValue_When_NoCultureIsGiven_Then_WritingAndReadingShouldBeInvariant()
+    {
+        var page = new PageState(new OptionsAwareScroll(310.5, 3), 2);
+
+        var (withoutProvider, withNull) = WithCulture(Danish, () =>
+        {
+            var valueId = ValueId.Parse(page.Id.ToString(), null);
+            return (valueId.ToValue(new PageState(new OptionsAwareScroll(0, 0), 0)), PageState.From(new PageState(new OptionsAwareScroll(0, 0), 0), valueId, null));
+        });
+
+        using (new AssertionScope())
+        {
+            withoutProvider.Should().Be(page);
+            withNull.Should().Be(page);
+            default(ValueIdOptions).FormatProvider.Should().Be(CultureInfo.InvariantCulture);
+        }
     }
 
     [Test]
@@ -229,7 +248,7 @@ public class ValueIdBuilderTests
 
     public sealed record CurrentCultureScroll(double Offset) : IValueIdentifiable<CurrentCultureScroll>
     {
-        public ValueId Id => ValueId.From(this, (value, builder) => builder.Add(value.Offset));
+        public ValueId Id => ValueId.From(this, new ValueIdOptions(CultureInfo.CurrentCulture), (value, builder) => builder.Add(value.Offset));
 
         public static CurrentCultureScroll From(CurrentCultureScroll value, ValueId valueId, IFormatProvider? formatProvider)
         {

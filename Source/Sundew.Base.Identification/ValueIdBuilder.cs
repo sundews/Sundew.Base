@@ -11,7 +11,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Sundew.Base.Collections.Immutable;
-using Sundew.Base.Collections.Linq;
 
 /// <summary>
 /// Builder for constructing <see cref="ComplexValue"/> for dynamic construction of identifiers.
@@ -51,6 +50,7 @@ public sealed class ValueIdBuilder
     /// An <see cref="IFormattable"/> value is formatted with <see cref="ValueIdOptions.FormatProvider"/>,
     /// and an <see cref="IValueIdentifiable{TValue}"/> value is built with <see cref="IValueIdentifiable.GetId(ValueIdOptions)"/> and these <see cref="Options"/>.
     /// A list or an array is added as its items (for example <c>Name=[1,2]</c>), each converted the same way. Read it with <see cref="ValueId.GetScalars{TValue}"/> or <see cref="ValueId.GetValues{TValue}"/>.
+    /// A dictionary is added as its entries (for example <c>Name=[(Key=a&amp;Value=1)]</c>). Read it with <see cref="ValueId.GetScalarDictionary{TKey,TValue}"/> or <see cref="ValueId.GetValueDictionary{TKey,TValue}"/>.
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
     /// <param name="value">The value to be added to the builder. This can be any object representing an identifier component.</param>
@@ -83,15 +83,8 @@ public sealed class ValueIdBuilder
     /// <returns>A new <see cref="ComplexValue"/>.</returns>
     public ValueId Build()
     {
-        var cardinality = this.values.ByCardinality();
         var metadata = this.Options.OmitTypeMetadata ? null : Source.FromType(this.type).ToString();
-        const string @null = "null";
-        return cardinality switch
-        {
-            Empty<Argument> empty => new ValueId(metadata, new LiteralValue(@null)),
-            Multiple<Argument> valueIds => new ValueId(metadata, new ComplexValue(valueIds.Items.ToValueArray())),
-            Single<Argument> single => new ValueId(metadata, new ComplexValue(new[] { single.Item }.ToValueArray())),
-        };
+        return new ValueId(metadata, new ComplexValue(this.values.ToArray().ToValueArray()));
     }
 
     private static string GetName(string? name)
