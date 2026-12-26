@@ -20,13 +20,13 @@ internal static class IdRouteParser
 
     static IdRouteParser()
     {
-        var sourceNameLexerRule = new RegexLexerRule<Tokens>(Tokens.SourceName, new Regex("[^~]+", RegexOptions.Compiled));
-        var sourcePathLexerRule = new RegexLexerRule<Tokens>(Tokens.SourcePath, new Regex("[^$~]+", RegexOptions.Compiled));
-        var sourceOriginLexerRule = new RegexLexerRule<Tokens>(Tokens.SourceOrigin, new Regex("[^$~//>]*", RegexOptions.Compiled));
-        var segmentNameLexerRule = new RegexLexerRule<Tokens>(Tokens.PathSegmentName, new Regex("[^$~//?(>]+", RegexOptions.Compiled));
+        var sourceNameLexerRule = new RegexLexerRule<Tokens>(Tokens.SourceName, new Regex(@"[^~$/?#>]+", RegexOptions.Compiled));
+        var sourcePathLexerRule = new RegexLexerRule<Tokens>(Tokens.SourcePath, new Regex(@"[^~$/?#>]+", RegexOptions.Compiled));
+        var sourceOriginLexerRule = new RegexLexerRule<Tokens>(Tokens.SourceOrigin, new Regex(@"[^~$/?#>]*", RegexOptions.Compiled));
+        var segmentNameLexerRule = new RegexLexerRule<Tokens>(Tokens.PathSegmentName, new Regex(@"[^~$/?#(>]+", RegexOptions.Compiled));
         var argumentNameLexerRule = new RegexLexerRule<Tokens>(Tokens.ArgumentName, new Regex(@"\G[^!=(]+", RegexOptions.Compiled));
         var valueIdMetadataLexerRule = new RegexLexerRule<Tokens>(Tokens.ValueIdMetadata, new Regex("[^=]+", RegexOptions.Compiled));
-        var valueIdValueLexerRule = new RegexLexerRule<Tokens>(Tokens.ValueIdValue, new Regex(@"[^),\]&\#]+", RegexOptions.Compiled));
+        var valueIdValueLexerRule = new RegexLexerRule<Tokens>(Tokens.ValueIdValue, new Regex(@"[^),\]&\#>]+", RegexOptions.Compiled));
         var fragmentLexerRule = new RegexLexerRule<Tokens>(Tokens.Fragment, new Regex(@"[^),\]&]+", RegexOptions.Compiled));
         IdRouteLexer = new Lexer<Tokens>(
             [
@@ -177,12 +177,37 @@ internal static class IdRouteParser
 
     private static R<Source, ISourceError> Source(Parser<Tokens> parser)
     {
-        return parser.Accept(Tokens.SourceName).MapError(lexerError => ISourceError._SourceError(Tokens.SourceName, lexerError))
-                     .And(() => parser.Accept(Grammar.SourceNamePathSeparator).Map(lexerError => ISourceError._SourceError(Grammar.SourceNamePathSeparator, lexerError)))
-                     .And(() => parser.Accept(Tokens.SourcePath).MapError(lexerError => ISourceError._SourceError(Tokens.SourcePath, lexerError)))
-                     .And(() => parser.Accept(Grammar.SourcePathOriginSeparator).Map(lexerError => ISourceError._SourceError(Grammar.SourcePathOriginSeparator, lexerError)))
-                     .And(() => parser.Accept(Tokens.SourceOrigin).MapError(lexerError => ISourceError._SourceError(Tokens.SourceOrigin, lexerError)))
-                     .Map(x => new Source(x.Value3, x.Value2, x.Value1));
+        var nameResult = parser.Accept(Tokens.SourceName);
+        if (!nameResult.IsSuccess)
+        {
+            return R.Error(ISourceError._SourceError(Tokens.SourceName, nameResult.Error));
+        }
+
+        var path = string.Empty;
+        if (parser.TryAccept(Grammar.SourceNamePathSeparator))
+        {
+            var pathResult = parser.Accept(Tokens.SourcePath);
+            if (!pathResult.IsSuccess)
+            {
+                return R.Error(ISourceError._SourceError(Tokens.SourcePath, pathResult.Error));
+            }
+
+            path = pathResult.Value;
+        }
+
+        var origin = string.Empty;
+        if (parser.TryAccept(Grammar.SourcePathOriginSeparator))
+        {
+            var originResult = parser.Accept(Tokens.SourceOrigin);
+            if (!originResult.IsSuccess)
+            {
+                return R.Error(ISourceError._SourceError(Tokens.SourceOrigin, originResult.Error));
+            }
+
+            origin = originResult.Value;
+        }
+
+        return R.Success(new Source(origin, path, nameResult.Value));
     }
 
     private static R<Path, IPathError> Path(Parser<Tokens> parser)
@@ -301,6 +326,16 @@ internal static class IdRouteParser
             result => result.MapError(lexerError => IValueIdError.ExpectedCharacterError(Grammar.NameMetadataSeparator, lexerError))
                 .And(() => parser.Accept(Tokens.ValueIdMetadata).MapError(lexerError => IValueIdError.ValueIdError(Tokens.ValueIdMetadata, lexerError))));
 
+        if (parser.TryAccept(Grammar.KeyValueSeparator))
+        {
+            if (IsAtValueEnd(parser))
+            {
+                return R.Success(new ValueId(metadataResult.Value.Value2, new ScalarValue(string.Empty)));
+            }
+
+            parser.Undo();
+        }
+
         var valueIdResult = parser.TryAccept(Grammar.KeyValueSeparator).Map(lexerError => IValueIdError.ValueIdError(Grammar.KeyValueSeparator, lexerError))
                 .And(() => Value(parser).MapError(IValueIdError.ValueIdValueError))
                 .Map(x => new ValueId(metadataResult.Value.Value2, x));
@@ -310,6 +345,17 @@ internal static class IdRouteParser
         }
 
         return Value(parser).Map(x => new ValueId(null, x), IValueIdError.ValueIdValueError);
+    }
+
+    private static bool IsAtValueEnd(Parser<Tokens> parser)
+    {
+        return parser.IsEnd()
+               || parser.IsNext(Grammar.ArgumentSeparator)
+               || parser.IsNext(Grammar.GroupEnd)
+               || parser.IsNext(Grammar.ArrayElementSeparator)
+               || parser.IsNext(Grammar.ArrayEnd)
+               || parser.IsNext(Grammar.FragmentSeparator)
+               || parser.IsNext(Grammar.IdSeparator);
     }
 
     private static R<IValue, IValueError> Value(Parser<Tokens> parser)
@@ -367,7 +413,7 @@ internal static class IdRouteParser
         var literalValueResult = parser.TryAccept(
             Grammar.LiteralSeparator,
             result => result.MapError(lexerError => IValueError.ExpectedCharacterError(Grammar.LiteralSeparator, lexerError))
-                .And(() => parser.Accept(Tokens.ValueIdValue).Map(x => IValue.LiteralValue(x), IValueError._ValueError)))
+                .And(() => parser.Accept(Tokens.ValueIdValue).Map(x => x == LiteralValue.Empty ? IValue.ScalarValue(string.Empty) : IValue.LiteralValue(x), IValueError._ValueError)))
             .Map(x => x.Value2);
         if (literalValueResult.IsSuccess)
         {

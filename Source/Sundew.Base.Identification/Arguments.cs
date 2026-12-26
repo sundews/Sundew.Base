@@ -7,7 +7,6 @@
 
 namespace Sundew.Base.Identification;
 
-using System;
 using System.Text;
 using Sundew.Base.Collections.Immutable;
 using Sundew.Base.Identification.Parsing;
@@ -23,10 +22,9 @@ public sealed record Arguments(ValueArray<Argument> Items)
     /// Appends this <see cref="ValueId"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <param name="appendOptions">The append options.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider, AppendOptions appendOptions)
+    public void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions)
     {
-        stringBuilder.AppendItems(this.Items, (builder, argument) => argument.AppendInto(builder, formatProvider, appendOptions), Grammar.ArgumentSeparator);
+        stringBuilder.AppendItems(this.Items, (builder, argument) => argument.AppendInto(builder, appendOptions), Grammar.ArgumentSeparator);
     }
 }

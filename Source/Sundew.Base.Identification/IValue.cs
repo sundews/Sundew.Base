@@ -7,7 +7,6 @@
 
 namespace Sundew.Base.Identification;
 
-using System;
 using System.Text;
 using Sundew.DiscriminatedUnions;
 
@@ -21,7 +20,6 @@ public partial interface IValue
     /// Appends this <see cref="ValueId"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <param name="appendOptions">The append options.</param>
-    void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider, AppendOptions appendOptions);
+    void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions);
 }

@@ -10,7 +10,6 @@ namespace Sundew.Base.Identification;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Text;
 
 /// <summary>
@@ -74,14 +73,13 @@ public sealed record Target(Source Source, Path? Path) : IParsable<Target>
     /// Appends this <see cref="Target"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider)
+    public void AppendInto(StringBuilder stringBuilder)
     {
-        this.Source.AppendInto(stringBuilder, formatProvider);
+        this.Source.AppendInto(stringBuilder);
         if (this.Path.HasValue)
         {
             stringBuilder.Append(Path.Separator);
-            this.Path.AppendInto(stringBuilder, formatProvider);
+            this.Path.AppendInto(stringBuilder);
         }
     }
 
@@ -92,7 +90,7 @@ public sealed record Target(Source Source, Path? Path) : IParsable<Target>
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
-        this.AppendInto(stringBuilder, CultureInfo.CurrentCulture);
+        this.AppendInto(stringBuilder);
         return stringBuilder.ToString();
     }
 
@@ -100,6 +98,7 @@ public sealed record Target(Source Source, Path? Path) : IParsable<Target>
     /// Tries to get the source type.
     /// </summary>
     /// <returns>A result containing the source type if successful.</returns>
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
     public R<Type> TryGetSourceType()
     {
         return this.Source.TryGetType();
@@ -108,27 +107,33 @@ public sealed record Target(Source Source, Path? Path) : IParsable<Target>
     /// <summary>
     /// Tries to get the result type.
     /// </summary>
+    /// <param name="formatProvider">The format provider the values were written with, used to find the matching overload. <c>null</c> uses the invariant culture.</param>
     /// <returns>A result containing the source type if successful.</returns>
-    public R<Type> TryGetResultType()
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public R<Type> TryGetResultType(IFormatProvider? formatProvider = null)
     {
-        return TargetEvaluator.GetResultType(this.Source, this.Path);
+        return TargetEvaluator.GetResultType(this.Source, this.Path, formatProvider);
     }
 
     /// <summary>
     /// Tries to get the input types.
     /// </summary>
+    /// <param name="formatProvider">The format provider the values were written with, used to find the matching overload. <c>null</c> uses the invariant culture.</param>
     /// <returns>A result containing the input types if successful.</returns>
-    public R<IReadOnlyList<Type>> TryGetInputTypes()
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public R<IReadOnlyList<Type>> TryGetInputTypes(IFormatProvider? formatProvider = null)
     {
-        return TargetEvaluator.GetInputTypes(this.Source, this.Path, null);
+        return TargetEvaluator.GetInputTypes(this.Source, this.Path, null, formatProvider);
     }
 
     /// <summary>
     /// Tries to get the target type.
     /// </summary>
+    /// <param name="formatProvider">The format provider the values were written with, used to find the matching overload. <c>null</c> uses the invariant culture.</param>
     /// <returns>A result containing the source type if successful.</returns>
-    public R<Type> TryGetContainingType()
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public R<Type> TryGetContainingType(IFormatProvider? formatProvider = null)
     {
-        return TargetEvaluator.GetDeclaringType(this.Source, this.Path);
+        return TargetEvaluator.GetDeclaringType(this.Source, this.Path, formatProvider);
     }
 }

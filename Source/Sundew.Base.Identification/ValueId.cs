@@ -8,6 +8,7 @@
 namespace Sundew.Base.Identification;
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
@@ -31,7 +32,20 @@ public sealed record ValueId(string? Metadata, IValue Value)
     /// <returns>A new <see cref="ComplexValue"/>.</returns>
     public static ValueId From<TValue>(TValue value, Action<TValue, ValueIdBuilder> valueIdFunc)
     {
-        var valueIdBuilder = new ValueIdBuilder(value?.GetType() ?? typeof(TValue));
+        return From(value, default, valueIdFunc);
+    }
+
+    /// <summary>
+    /// Creates an <see cref="ComplexValue"/> from the specified builder func, formatting values and writing metadata as the options say.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the value.</typeparam>
+    /// <param name="value">The value.</param>
+    /// <param name="options">The options, for example <see cref="ValueIdOptions.Invariant"/> for text that reads back the same under any culture.</param>
+    /// <param name="valueIdFunc">The value id func.</param>
+    /// <returns>A new <see cref="ComplexValue"/>.</returns>
+    public static ValueId From<TValue>(TValue value, ValueIdOptions options, Action<TValue, ValueIdBuilder> valueIdFunc)
+    {
+        var valueIdBuilder = new ValueIdBuilder(value?.GetType() ?? typeof(TValue), options);
         valueIdFunc(value, valueIdBuilder);
         return valueIdBuilder.Build();
     }
@@ -71,6 +85,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
     /// Gets the type of the source.
     /// </summary>
     /// <returns>A result containing the type is successful.</returns>
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
     public R<Type> TryGetType()
     {
         if (Source.TryParse(this.Metadata, CultureInfo.InvariantCulture, out var source))
@@ -88,7 +103,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
-        this.AppendInto(stringBuilder, CultureInfo.CurrentCulture, new AppendOptions(true), false);
+        this.AppendInto(stringBuilder, new AppendOptions(true), false);
         return stringBuilder.ToString();
     }
 
@@ -96,10 +111,9 @@ public sealed record ValueId(string? Metadata, IValue Value)
     /// Appends this <see cref="ComplexValue"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <param name="appendOptions">The append options.</param>
     /// <param name="requiresKeySeparation">Indicates whether the value id has a name.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider, AppendOptions appendOptions, bool requiresKeySeparation)
+    public void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions, bool requiresKeySeparation)
     {
         bool TryAppendMetadata()
         {
@@ -118,7 +132,7 @@ public sealed record ValueId(string? Metadata, IValue Value)
             stringBuilder.Append(Grammar.KeyValueSeparator);
         }
 
-        this.Value.AppendInto(stringBuilder, formatProvider, appendOptions with { IsRoot = false });
+        this.Value.AppendInto(stringBuilder, appendOptions with { IsRoot = false });
     }
 
     /// <summary>
@@ -167,22 +181,14 @@ public sealed record ValueId(string? Metadata, IValue Value)
             return defaultValue;
         }
 
-        static string GetRawString(IValue value) =>
-            value is ScalarValue scalarValue ? scalarValue.Value : value.ToString() ?? string.Empty;
-
-        var argument = complexValue.Items.FirstOrDefault(x => x.Name == referenceName);
+        var argument = FindArgument(complexValue, referenceName);
         if (argument.HasValue)
         {
-            return TValue.Parse(GetRawString(argument.ValueId.Value), formatProvider);
-        }
+            if (IsNull(argument.ValueId))
+            {
+                return defaultValue;
+            }
 
-        var firstDotIndex = referenceName.IndexOf('.');
-        var fallback = firstDotIndex > -1
-            ? referenceName.Substring(firstDotIndex + 1, referenceName.Length - firstDotIndex - 1)
-            : null;
-        argument = complexValue.Items.FirstOrDefault(x => x.Name == fallback);
-        if (argument.HasValue)
-        {
             return TValue.Parse(GetRawString(argument.ValueId.Value), formatProvider);
         }
 
@@ -210,25 +216,10 @@ public sealed record ValueId(string? Metadata, IValue Value)
             return defaultValue;
         }
 
-        var argument = complexValue.Items.FirstOrDefault(x => x.Name == referenceName);
+        var argument = FindArgument(complexValue, referenceName);
         if (argument.HasValue)
         {
-            if (argument.ValueId.Value is LiteralValue { Value: LiteralValue.Null })
-            {
-                return defaultValue;
-            }
-
-            return TValue.From(defaultValue, argument.ValueId, formatProvider);
-        }
-
-        var firstDotIndex = referenceName.IndexOf('.');
-        var fallback = firstDotIndex > -1
-            ? referenceName.Substring(firstDotIndex + 1, referenceName.Length - firstDotIndex - 1)
-            : null;
-        argument = complexValue.Items.FirstOrDefault(x => x.Name == fallback);
-        if (argument.HasValue)
-        {
-            if (argument.ValueId.Value is LiteralValue { Value: LiteralValue.Null })
+            if (IsNull(argument.ValueId))
             {
                 return defaultValue;
             }
@@ -237,5 +228,100 @@ public sealed record ValueId(string? Metadata, IValue Value)
         }
 
         return defaultValue;
+    }
+
+    /// <summary>
+    /// Gets a list of scalars from the arguments, such as an array of numbers or strings.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the items.</typeparam>
+    /// <param name="defaultValue">The default value.</param>
+    /// <param name="formatProvider">The format provider.</param>
+    /// <param name="referenceName">The argument name.</param>
+    /// <returns>The retrieved items, or the default value if there is no list with the name. An item that was <c>null</c> is <c>default</c>.</returns>
+    public IReadOnlyList<TValue> GetScalars<TValue>(IReadOnlyList<TValue> defaultValue, IFormatProvider? formatProvider, [CallerArgumentExpression(nameof(defaultValue))] string? referenceName = null)
+        where TValue : IParsable<TValue>
+    {
+        return this.GetItems(defaultValue, referenceName, x => TValue.Parse(GetRawString(x.Value), formatProvider));
+    }
+
+    /// <summary>
+    /// Gets a list of values from the arguments, where each item has its own <see cref="ValueId"/>.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the items.</typeparam>
+    /// <param name="defaultValue">The default value.</param>
+    /// <param name="initialItem">The initial value each item is created from.</param>
+    /// <param name="formatProvider">The format provider.</param>
+    /// <param name="referenceName">The argument name.</param>
+    /// <returns>The retrieved items, or the default value if there is no list with the name. An item that was <c>null</c> is <c>default</c>.</returns>
+    public IReadOnlyList<TValue> GetValues<TValue>(IReadOnlyList<TValue> defaultValue, TValue initialItem, IFormatProvider? formatProvider, [CallerArgumentExpression(nameof(defaultValue))] string? referenceName = null)
+        where TValue : IValueIdentifiable<TValue>
+    {
+        return this.GetItems(defaultValue, referenceName, x => TValue.From(initialItem, x, formatProvider));
+    }
+
+    /// <summary>
+    /// Tries to get a nested <see cref="ValueId"/> by name, such as one added with <see cref="ValueIdBuilder.Add(ValueId?, string?)"/>.
+    /// A reference name like <c>this.Child</c> also finds <c>Child</c>, as <see cref="GetScalar{TValue}"/> does.
+    /// </summary>
+    /// <param name="referenceName">The argument name.</param>
+    /// <param name="valueId">The nested value id, which may be a null literal.</param>
+    /// <returns><c>true</c> if an argument with the name exists, otherwise <c>false</c>.</returns>
+    public bool TryGetValueId(string referenceName, [MaybeNullWhen(false)] out ValueId valueId)
+    {
+        if (this.Value is ComplexValue complexValue)
+        {
+            var argument = FindArgument(complexValue, referenceName);
+            if (argument.HasValue)
+            {
+                valueId = argument.ValueId;
+                return true;
+            }
+        }
+
+        valueId = null;
+        return false;
+    }
+
+    private static string GetRawString(IValue value)
+    {
+        return value switch
+        {
+            ScalarValue scalarValue => scalarValue.Value,
+            LiteralValue literalValue => literalValue.Value,
+            ComplexValue complexValue => complexValue.ToString(),
+            ArrayValue arrayValue => arrayValue.ToString(),
+        };
+    }
+
+    private static bool IsNull(ValueId valueId)
+    {
+        return valueId.Value is LiteralValue { Value: LiteralValue.Null };
+    }
+
+    private static Argument? FindArgument(ComplexValue complexValue, string referenceName)
+    {
+        var argument = complexValue.Items.FirstOrDefault(x => x.Name == referenceName);
+        if (argument.HasValue)
+        {
+            return argument;
+        }
+
+        var firstDotIndex = referenceName.IndexOf('.');
+        var fallback = firstDotIndex > -1
+            ? referenceName.Substring(firstDotIndex + 1, referenceName.Length - firstDotIndex - 1)
+            : null;
+        return complexValue.Items.FirstOrDefault(x => x.Name == fallback);
+    }
+
+    private IReadOnlyList<TValue> GetItems<TValue>(IReadOnlyList<TValue> defaultValue, string? referenceName, Func<ValueId, TValue> getItem)
+    {
+        if (!referenceName.HasValue)
+        {
+            throw new NotSupportedException("ReferenceName should be filled by compiler.");
+        }
+
+        return this.TryGetValueId(referenceName, out var valueId) && valueId.Value is ArrayValue arrayValue
+            ? arrayValue.Items.Select(x => IsNull(x) ? default! : getItem(x)).ToArray()
+            : defaultValue;
     }
 }

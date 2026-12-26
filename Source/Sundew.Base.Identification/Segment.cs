@@ -7,7 +7,6 @@
 
 namespace Sundew.Base.Identification;
 
-using System;
 using System.Text;
 
 /// <summary>
@@ -21,16 +20,15 @@ public sealed record Segment(string Name, Arguments? Arguments = null)
     /// Appends the name of the current instance to the specified StringBuilder, followed by parentheses.
     /// </summary>
     /// <param name="builder">The StringBuilder instance to which the name will be appended. This parameter cannot be null.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <returns>The updated StringBuilder instance containing the appended name.</returns>
-    public StringBuilder AppendInto(StringBuilder builder, IFormatProvider formatProvider)
+    public StringBuilder AppendInto(StringBuilder builder)
     {
         builder.Append(this.Name);
 
         if (this.Arguments.HasValue)
         {
             builder.Append('(');
-            this.Arguments.AppendInto(builder, formatProvider, new AppendOptions(true));
+            this.Arguments.AppendInto(builder, new AppendOptions(true));
             builder.Append(')');
         }
 

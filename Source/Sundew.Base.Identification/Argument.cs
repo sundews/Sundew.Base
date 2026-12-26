@@ -7,7 +7,6 @@
 
 namespace Sundew.Base.Identification;
 
-using System;
 using System.Text;
 
 /// <summary>
@@ -21,15 +20,14 @@ public sealed record Argument(string? Name, ValueId ValueId)
     /// Appends this instance into the specified string builder.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <param name="appendOptions">The append options.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider, AppendOptions appendOptions)
+    public void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions)
     {
         if (this.Name.HasValue)
         {
             stringBuilder.Append(this.Name);
         }
 
-        this.ValueId.AppendInto(stringBuilder, formatProvider, appendOptions, this.Name.HasValue);
+        this.ValueId.AppendInto(stringBuilder, appendOptions, this.Name.HasValue);
     }
 }

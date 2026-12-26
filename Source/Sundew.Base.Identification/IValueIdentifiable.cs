@@ -7,20 +7,18 @@
 
 namespace Sundew.Base.Identification;
 
-using System;
-
 /// <summary>
-/// Interface for implementing a value identifiable.
+/// Interface for values that can build their <see cref="ValueId"/> with specified options.
+/// Implement <see cref="IValueIdentifiable{TValue}"/> instead of this interface, so the value can be read back too.
 /// </summary>
-/// <typeparam name="TValue">The type of the value.</typeparam>
-public interface IValueIdentifiable<TValue> : IIdentifiable<ValueId>
+public interface IValueIdentifiable : IIdentifiable<ValueId>
 {
     /// <summary>
-    /// Creates a value from the value id.
+    /// Gets the value id built with the specified options.
+    /// <see cref="ValueIdBuilder"/> calls this with its own <see cref="ValueIdBuilder.Options"/> when the value is added to it, so a nested value is formatted the same way as its parent.
+    /// The default implementation ignores the options and returns <see cref="IIdentifiable{TId}.Id"/>.
     /// </summary>
-    /// <param name="value">The initial value.</param>
-    /// <param name="valueId">The value id.</param>
-    /// <param name="formatProvider">The format provider.</param>
-    /// <returns>The created value.</returns>
-    static abstract TValue From(TValue value, ValueId valueId, IFormatProvider? formatProvider);
+    /// <param name="options">The options.</param>
+    /// <returns>The value id.</returns>
+    ValueId GetId(ValueIdOptions options) => this.Id;
 }

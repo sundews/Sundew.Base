@@ -9,7 +9,6 @@ namespace Sundew.Base.Identification;
 
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Text;
 using Sundew.Base.Collections.Immutable;
 using Sundew.Base.Text;
@@ -77,10 +76,9 @@ public sealed record Path(ValueArray<Segment> Segments)
     /// Appends this <see cref="Path"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider)
+    public void AppendInto(StringBuilder stringBuilder)
     {
-        stringBuilder.AppendItems(this.Segments, (builder, segment) => segment.AppendInto(builder, formatProvider), Separator);
+        stringBuilder.AppendItems(this.Segments, (builder, segment) => segment.AppendInto(builder), Separator);
     }
 
     /// <summary>
@@ -90,7 +88,7 @@ public sealed record Path(ValueArray<Segment> Segments)
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
-        this.AppendInto(stringBuilder, CultureInfo.CurrentCulture);
+        this.AppendInto(stringBuilder);
         return stringBuilder.ToString();
     }
 }

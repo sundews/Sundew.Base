@@ -8,7 +8,6 @@
 namespace Sundew.Base.Identification;
 
 using System;
-using System.Globalization;
 using System.Text;
 
 /// <summary>
@@ -21,9 +20,8 @@ public sealed partial record ScalarValue(string Value) : IValue
     /// Appends this <see cref="ValueId"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <param name="appendOptions">The append options.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider, AppendOptions appendOptions)
+    public void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions)
     {
         stringBuilder.Append(Uri.EscapeDataString(this.Value));
     }
@@ -35,7 +33,7 @@ public sealed partial record ScalarValue(string Value) : IValue
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
-        this.AppendInto(stringBuilder, CultureInfo.CurrentCulture, new AppendOptions(true));
+        this.AppendInto(stringBuilder, new AppendOptions(true));
         return stringBuilder.ToString();
     }
 }

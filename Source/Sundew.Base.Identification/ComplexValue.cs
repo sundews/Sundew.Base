@@ -7,8 +7,6 @@
 
 namespace Sundew.Base.Identification;
 
-using System;
-using System.Globalization;
 using System.Text;
 using Sundew.Base.Collections.Immutable;
 using Sundew.Base.Identification.Parsing;
@@ -24,14 +22,13 @@ public sealed partial record ComplexValue(ValueArray<Argument> Items) : IValue
     /// Appends this <see cref="ComplexValue"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <param name="appendOptions">The append options.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider, AppendOptions appendOptions)
+    public void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions)
     {
         stringBuilder.AppendItems(
             this.Items,
             (stringBuilder) => stringBuilder.If(!appendOptions.IsRoot, builder => builder.Append(Grammar.GroupStart)),
-            (stringBuilder, arg) => arg.AppendInto(stringBuilder, formatProvider, appendOptions with { IsRoot = false }),
+            (stringBuilder, arg) => arg.AppendInto(stringBuilder, appendOptions with { IsRoot = false }),
             (stringBuilder) => stringBuilder.If(!appendOptions.IsRoot, builder => builder.Append(Grammar.GroupEnd)),
             Grammar.ArgumentSeparator);
     }
@@ -43,7 +40,7 @@ public sealed partial record ComplexValue(ValueArray<Argument> Items) : IValue
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
-        this.AppendInto(stringBuilder, CultureInfo.CurrentCulture, new AppendOptions(true));
+        this.AppendInto(stringBuilder, new AppendOptions(true));
         return stringBuilder.ToString();
     }
 }

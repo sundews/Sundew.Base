@@ -7,8 +7,6 @@
 
 namespace Sundew.Base.Identification;
 
-using System;
-using System.Globalization;
 using System.Text;
 using Sundew.Base.Collections.Immutable;
 using Sundew.Base.Identification.Parsing;
@@ -24,14 +22,13 @@ public sealed partial record ArrayValue(ValueArray<ValueId> Items) : IValue
     /// Appends this <see cref="ComplexValue"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <param name="appendOptions">The append options.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider, AppendOptions appendOptions)
+    public void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions)
     {
         stringBuilder.Append(Grammar.ArrayStart);
         stringBuilder.AppendItems(
             this.Items,
-            (stringBuilder, valueId) => valueId.AppendInto(stringBuilder, formatProvider, appendOptions with { IsRoot = false }, false),
+            (stringBuilder, valueId) => (valueId.Value is ScalarValue { Value.Length: 0 } ? valueId with { Value = new LiteralValue(LiteralValue.Empty) } : valueId).AppendInto(stringBuilder, appendOptions with { IsRoot = false }, false),
             Grammar.ArrayElementSeparator);
         stringBuilder.Append(Grammar.ArrayEnd);
     }
@@ -43,7 +40,7 @@ public sealed partial record ArrayValue(ValueArray<ValueId> Items) : IValue
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
-        this.AppendInto(stringBuilder, CultureInfo.CurrentCulture, new AppendOptions(true));
+        this.AppendInto(stringBuilder, new AppendOptions(true));
         return stringBuilder.ToString();
     }
 }

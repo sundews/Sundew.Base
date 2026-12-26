@@ -9,6 +9,7 @@ namespace Sundew.Base.Identification;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
@@ -40,7 +41,8 @@ internal static class TargetEvaluator
         [typeof(void)] = "void",
     };
 
-    public static R<Type> GetResultType(Source source, Path? path)
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public static R<Type> GetResultType(Source source, Path? path, IFormatProvider? formatProvider)
     {
         var sourceType = source.TryGetType();
         if (sourceType.IsError)
@@ -53,7 +55,7 @@ internal static class TargetEvaluator
             return sourceType;
         }
 
-        var memberInfo = GetTargetMemberInfo(sourceType.Value, path);
+        var memberInfo = GetTargetMemberInfo(sourceType.Value, path, formatProvider ?? CultureInfo.InvariantCulture);
         if (memberInfo.HasValue)
         {
             switch (memberInfo)
@@ -68,7 +70,8 @@ internal static class TargetEvaluator
         return R.Error();
     }
 
-    public static R<IReadOnlyList<Type>> GetInputTypes(Source source, Path? path, Arguments? arguments)
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public static R<IReadOnlyList<Type>> GetInputTypes(Source source, Path? path, Arguments? arguments, IFormatProvider? formatProvider)
     {
         var sourceType = source.TryGetType();
         if (sourceType.IsError)
@@ -87,7 +90,7 @@ internal static class TargetEvaluator
             // Fall back to member signature when some arguments lack metadata (e.g. primitives/defaults)
             if (path.HasValue)
             {
-                var fallbackMemberInfo = GetTargetMemberInfo(sourceType.Value, path);
+                var fallbackMemberInfo = GetTargetMemberInfo(sourceType.Value, path, formatProvider ?? CultureInfo.InvariantCulture);
                 if (fallbackMemberInfo is MethodInfo fallbackMethodInfo)
                 {
                     var parameters = fallbackMethodInfo.GetParameters();
@@ -113,7 +116,7 @@ internal static class TargetEvaluator
             return R.Success<IReadOnlyList<Type>>([sourceType.Value]);
         }
 
-        var memberInfo = GetTargetMemberInfo(sourceType.Value, path);
+        var memberInfo = GetTargetMemberInfo(sourceType.Value, path, formatProvider ?? CultureInfo.InvariantCulture);
         if (memberInfo.HasValue)
         {
             switch (memberInfo)
@@ -128,7 +131,8 @@ internal static class TargetEvaluator
         return R.Error();
     }
 
-    public static R<Type> GetDeclaringType(Source source, Path? path)
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public static R<Type> GetDeclaringType(Source source, Path? path, IFormatProvider? formatProvider)
     {
         var sourceType = source.TryGetType();
         if (sourceType.IsError)
@@ -141,7 +145,7 @@ internal static class TargetEvaluator
             return sourceType;
         }
 
-        var memberInfo = GetTargetMemberInfo(sourceType.Value, path);
+        var memberInfo = GetTargetMemberInfo(sourceType.Value, path, formatProvider ?? CultureInfo.InvariantCulture);
         if (memberInfo.HasValue)
         {
             return R.From(memberInfo.DeclaringType);
@@ -224,7 +228,8 @@ internal static class TargetEvaluator
         stringBuilder.Append(type.Name);
     }
 
-    private static MemberInfo? GetTargetMemberInfo(Type sourceType, Path path)
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    private static MemberInfo? GetTargetMemberInfo(Type sourceType, Path path, IFormatProvider formatProvider)
     {
         var currentType = sourceType;
         MemberInfo? memberInfo = null;
@@ -238,10 +243,14 @@ internal static class TargetEvaluator
                     break;
                 case Multiple<MemberInfo> multiple:
                     var valueIds = segment.Arguments?.Items ?? [];
-                    var methodInfo = multiple.Items.OfType<MethodInfo>()
+                    var candidates = multiple.Items.OfType<MethodInfo>()
                         .Select(methodInfo => (methodInfo, Parameters: methodInfo.GetParameters()))
                         .Where(x => x.Parameters.Length == valueIds.Count)
-                        .FirstOrDefault(x => IsMatch(x.Parameters, valueIds)).methodInfo;
+                        .ToArray();
+
+                    // Any value fits a string or an object parameter, so an overload with a more specific parameter wins.
+                    var methodInfo = candidates.FirstOrDefault(x => IsMatch(x.Parameters, valueIds, formatProvider, false)).methodInfo
+                                     ?? candidates.FirstOrDefault(x => IsMatch(x.Parameters, valueIds, formatProvider, true)).methodInfo;
                     memberInfo = methodInfo;
                     if (methodInfo.HasValue)
                     {
@@ -268,32 +277,70 @@ internal static class TargetEvaluator
         return memberInfo;
     }
 
-    private static bool IsMatch(ParameterInfo[] parameterInfos, ValueArray<Argument> arguments)
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    private static bool IsMatch(ParameterInfo[] parameterInfos, ValueArray<Argument> arguments, IFormatProvider formatProvider, bool acceptText)
     {
-        if (arguments.IsEmpty)
-        {
-            return parameterInfos.Length == 0;
-        }
-
         return parameterInfos.Zip(arguments).All(x =>
         {
-            var argumentType = x.Second.ValueId.Metadata.HasValue
-                ? Source.Parse(x.Second.ValueId.Metadata, CultureInfo.InvariantCulture).TryGetType().Value
-                : GetTypeFromArgument(x.First.ParameterType, x.Second.ValueId.Value);
-            return x.First.ParameterType.IsAssignableFrom(argumentType);
+            return IsMatch(x.First.ParameterType, x.Second.ValueId, formatProvider, acceptText);
         });
     }
 
-    private static Type? GetTypeFromArgument(Type firstParameterType, IValue value)
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    private static bool IsMatch(Type parameterType, ValueId valueId, IFormatProvider formatProvider, bool acceptText)
     {
-        const string parseName = "Parse";
-        var parseMethod = firstParameterType.GetMethod(parseName, BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(IFormatProvider)]);
-        if (parseMethod.HasValue)
+        return valueId.Metadata.HasValue
+            ? parameterType.IsAssignableFrom(Source.Parse(valueId.Metadata, CultureInfo.InvariantCulture).TryGetType().Value)
+            : IsMatch(parameterType, valueId.Value, formatProvider, acceptText);
+    }
+
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    private static bool IsMatch(Type parameterType, ArrayValue arrayValue, IFormatProvider formatProvider, bool acceptText)
+    {
+        if (parameterType == typeof(object))
         {
-            return parseMethod.Invoke(null, [value.ToString(), CultureInfo.InvariantCulture])?.GetType();
+            return acceptText;
         }
 
-        parseMethod = firstParameterType.GetMethod(parseName, BindingFlags.Public | BindingFlags.Static, [typeof(string)]);
-        return parseMethod?.Invoke(null, [value.ToString()])?.GetType();
+        var itemType = ValueConverter.GetItemType(parameterType) ?? typeof(object);
+        return ValueConverter.IsList(parameterType) && arrayValue.Items.All(x => IsMatch(itemType, x, formatProvider, acceptText));
+    }
+
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    private static bool IsMatch(Type parameterType, IValue value, IFormatProvider formatProvider, bool acceptText)
+    {
+        var valueType = Nullable.GetUnderlyingType(parameterType) ?? parameterType;
+        return value switch
+        {
+            LiteralValue literalValue => literalValue.Value == LiteralValue.Null && (!parameterType.IsValueType || valueType != parameterType),
+            ScalarValue scalarValue => valueType == typeof(string) || valueType == typeof(object)
+                ? acceptText
+                : CanParse(valueType, scalarValue.Value, formatProvider),
+            ComplexValue => false,
+            ArrayValue arrayValue => IsMatch(parameterType, arrayValue, formatProvider, acceptText),
+        };
+    }
+
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    private static bool CanParse(Type type, string value, IFormatProvider formatProvider)
+    {
+        const string parseName = "Parse";
+        const BindingFlags publicStatic = BindingFlags.Public | BindingFlags.Static;
+        object[] parameters = [value, formatProvider];
+        var parseMethod = type.GetMethod(parseName, publicStatic, [typeof(string), typeof(IFormatProvider)]);
+        if (!parseMethod.HasValue)
+        {
+            parameters = [value];
+            parseMethod = type.GetMethod(parseName, publicStatic, [typeof(string)]);
+        }
+
+        try
+        {
+            return type.IsInstanceOfType(parseMethod?.Invoke(null, BindingFlags.DoNotWrapExceptions, null, parameters, null));
+        }
+        catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentException)
+        {
+            return false;
+        }
     }
 }

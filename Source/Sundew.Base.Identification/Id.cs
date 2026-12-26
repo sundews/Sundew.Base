@@ -75,10 +75,11 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// </summary>
     /// <typeparam name="TSource">The source type.</typeparam>
     /// <param name="targetExpression">The target expression.</param>
+    /// <param name="formatProvider">The format provider used for the <see cref="IFormattable"/> arguments in the expression. <c>null</c> uses the invariant culture.</param>
     /// <returns>A new <see cref="Id"/>.</returns>
-    public static Id From<TSource>(Expression<Action<TSource>> targetExpression)
+    public static Id From<TSource>(Expression<Action<TSource>> targetExpression, IFormatProvider? formatProvider = null)
     {
-        var (source, path, arguments) = ExpressionEvaluator.From(targetExpression);
+        var (source, path, arguments) = ExpressionEvaluator.From(targetExpression, formatProvider);
         return new Id(source, path, arguments);
     }
 
@@ -87,10 +88,11 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// </summary>
     /// <typeparam name="TSource">The source type.</typeparam>
     /// <param name="targetExpression">The target expression.</param>
+    /// <param name="formatProvider">The format provider used for the <see cref="IFormattable"/> arguments in the expression. <c>null</c> uses the invariant culture.</param>
     /// <returns>A new <see cref="Id"/>.</returns>
-    public static Id From<TSource>(Expression<Func<TSource, object>> targetExpression)
+    public static Id From<TSource>(Expression<Func<TSource, object>> targetExpression, IFormatProvider? formatProvider = null)
     {
-        var target = ExpressionEvaluator.From(targetExpression);
+        var target = ExpressionEvaluator.From(targetExpression, formatProvider);
         return new Id(target.Source, target.Path);
     }
 
@@ -100,10 +102,11 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// <typeparam name="TSource">The source type.</typeparam>
     /// <param name="targetExpression">The target expression.</param>
     /// <param name="value">The value.</param>
+    /// <param name="formatProvider">The format provider used for the <see cref="IFormattable"/> arguments in the expression. <c>null</c> uses the invariant culture.</param>
     /// <returns>A new <see cref="Id"/>.</returns>
-    public static Id From<TSource>(Expression<Action<TSource>> targetExpression, IIdentifiable<InstanceId> value)
+    public static Id From<TSource>(Expression<Action<TSource>> targetExpression, IIdentifiable<InstanceId> value, IFormatProvider? formatProvider = null)
     {
-        var (source, path, valueId) = ExpressionEvaluator.From(targetExpression, new ValueId(null, new LiteralValue(value.Id.Number.ToString())));
+        var (source, path, valueId) = ExpressionEvaluator.From(targetExpression, formatProvider, new ValueId(null, new LiteralValue(value.Id.Number.ToString())));
         return new Id(source, path, valueId, null);
     }
 
@@ -113,10 +116,11 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// <typeparam name="TSource">The source type.</typeparam>
     /// <param name="targetExpression">The target expression.</param>
     /// <param name="value">The value.</param>
+    /// <param name="formatProvider">The format provider used for the <see cref="IFormattable"/> arguments in the expression. <c>null</c> uses the invariant culture.</param>
     /// <returns>A new <see cref="Id"/>.</returns>
-    public static Id From<TSource>(Expression<Func<TSource, object>> targetExpression, IIdentifiable<InstanceId> value)
+    public static Id From<TSource>(Expression<Func<TSource, object>> targetExpression, IIdentifiable<InstanceId> value, IFormatProvider? formatProvider = null)
     {
-        var target = ExpressionEvaluator.From(targetExpression, new ValueId(null, new LiteralValue(value.Id.Number.ToString())));
+        var target = ExpressionEvaluator.From(targetExpression, formatProvider, new ValueId(null, new LiteralValue(value.Id.Number.ToString())));
         return new Id(target.Source, target.Path, target.Arguments);
     }
 
@@ -126,10 +130,11 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// <typeparam name="TSource">The source type.</typeparam>
     /// <param name="targetExpression">The target expression.</param>
     /// <param name="value">The value.</param>
+    /// <param name="formatProvider">The format provider used for the <see cref="IFormattable"/> arguments in the expression and for a <paramref name="value"/> that implements <see cref="IValueIdentifiable.GetId(ValueIdOptions)"/>. <c>null</c> uses the invariant culture.</param>
     /// <returns>A new <see cref="Id"/>.</returns>
-    public static Id From<TSource>(Expression<Action<TSource>> targetExpression, IIdentifiable<ValueId> value)
+    public static Id From<TSource>(Expression<Action<TSource>> targetExpression, IIdentifiable<ValueId> value, IFormatProvider? formatProvider = null)
     {
-        var (source, path, valueId) = ExpressionEvaluator.From(targetExpression, value?.Id);
+        var (source, path, valueId) = ExpressionEvaluator.From(targetExpression, formatProvider, ValueConverter.GetId(value, new ValueIdOptions(formatProvider ?? CultureInfo.InvariantCulture)));
         return new Id(source, path, valueId);
     }
 
@@ -139,10 +144,11 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// <typeparam name="TSource">The source type.</typeparam>
     /// <param name="targetExpression">The target expression.</param>
     /// <param name="value">The value.</param>
+    /// <param name="formatProvider">The format provider used for the <see cref="IFormattable"/> arguments in the expression and for a <paramref name="value"/> that implements <see cref="IValueIdentifiable.GetId(ValueIdOptions)"/>. <c>null</c> uses the invariant culture.</param>
     /// <returns>A new <see cref="Id"/>.</returns>
-    public static Id From<TSource>(Expression<Func<TSource, object>> targetExpression, IIdentifiable<ValueId> value)
+    public static Id From<TSource>(Expression<Func<TSource, object>> targetExpression, IIdentifiable<ValueId> value, IFormatProvider? formatProvider = null)
     {
-        var target = ExpressionEvaluator.From(targetExpression, value?.Id);
+        var target = ExpressionEvaluator.From(targetExpression, formatProvider, ValueConverter.GetId(value, new ValueIdOptions(formatProvider ?? CultureInfo.InvariantCulture)));
         return new Id(target.Source, target.Path, target.Arguments);
     }
 
@@ -247,26 +253,25 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// Appends this <see cref="Id"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider)
+    public void AppendInto(StringBuilder stringBuilder)
     {
-        this.Source.AppendInto(stringBuilder, formatProvider);
+        this.Source.AppendInto(stringBuilder);
         if (this.Path.HasValue)
         {
             stringBuilder.Append(Path.Separator);
-            this.Path.AppendInto(stringBuilder, formatProvider);
+            this.Path.AppendInto(stringBuilder);
         }
 
         if (this.Arguments.HasValue)
         {
             stringBuilder.Append(Grammar.ArgumentsSeparator);
-            this.Arguments.AppendInto(stringBuilder, formatProvider, new AppendOptions(true));
+            this.Arguments.AppendInto(stringBuilder, new AppendOptions(true));
         }
 
         if (this.Fragment.HasValue)
         {
             stringBuilder.Append(Grammar.FragmentSeparator);
-            this.Fragment.AppendInto(stringBuilder, formatProvider, new AppendOptions(true));
+            this.Fragment.AppendInto(stringBuilder, new AppendOptions(true));
         }
     }
 
@@ -277,7 +282,7 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
-        this.AppendInto(stringBuilder, CultureInfo.CurrentCulture);
+        this.AppendInto(stringBuilder);
         return stringBuilder.ToString();
     }
 
@@ -285,6 +290,7 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// Tries to get the source type.
     /// </summary>
     /// <returns>A result containing the source type if successful.</returns>
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
     public R<Type> TryGetSourceType()
     {
         return this.Source.TryGetType();
@@ -293,27 +299,33 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// <summary>
     /// Tries to get the result type.
     /// </summary>
+    /// <param name="formatProvider">The format provider the values were written with, used to find the matching overload. <c>null</c> uses the invariant culture.</param>
     /// <returns>A result containing the result type if successful.</returns>
-    public R<Type> TryGetResultType()
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public R<Type> TryGetResultType(IFormatProvider? formatProvider = null)
     {
-        return TargetEvaluator.GetResultType(this.Source, this.Path);
+        return TargetEvaluator.GetResultType(this.Source, this.Path, formatProvider);
     }
 
     /// <summary>
     /// Tries to get the input types.
     /// </summary>
+    /// <param name="formatProvider">The format provider the values were written with, used to find the matching overload. <c>null</c> uses the invariant culture.</param>
     /// <returns>A result containing the input types if successful.</returns>
-    public R<IReadOnlyList<Type>> TryGetInputTypes()
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public R<IReadOnlyList<Type>> TryGetInputTypes(IFormatProvider? formatProvider = null)
     {
-        return TargetEvaluator.GetInputTypes(this.Source, this.Path, this.Arguments);
+        return TargetEvaluator.GetInputTypes(this.Source, this.Path, this.Arguments, formatProvider);
     }
 
     /// <summary>
     /// Tries to get the target containing type.
     /// </summary>
+    /// <param name="formatProvider">The format provider the values were written with, used to find the matching overload. <c>null</c> uses the invariant culture.</param>
     /// <returns>A result containing the containing type if successful.</returns>
-    public R<Type> TryGetTargetContainingType()
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
+    public R<Type> TryGetTargetContainingType(IFormatProvider? formatProvider = null)
     {
-        return TargetEvaluator.GetDeclaringType(this.Source, this.Path);
+        return TargetEvaluator.GetDeclaringType(this.Source, this.Path, formatProvider);
     }
 }

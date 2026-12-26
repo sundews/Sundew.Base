@@ -9,7 +9,6 @@ namespace Sundew.Base.Identification;
 
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Text;
 
 /// <summary>
@@ -45,6 +44,7 @@ public sealed record Source(string Origin, string Path, string Name) : IParsable
 
     /// <summary>
     /// Tries to parse the specified input string into an instance of the <see cref="Source"/> type.
+    /// The format is <c>Name[~Path][$Origin]</c>, so a bare name is a valid <see cref="Source"/>.
     /// </summary>
     /// <param name="s">The string representation of the argument to be parsed. This value must be a valid format for the <see cref="Source"/>> type.</param>
     /// <param name="provider">The format provider.</param>
@@ -58,17 +58,23 @@ public sealed record Source(string Origin, string Path, string Name) : IParsable
             return false;
         }
 
-        var originStartIndex = s.IndexOf(OriginSeparator);
-        var nameEndIndex = s.IndexOf(NameSeparator);
-        if (originStartIndex > -1 && nameEndIndex > -1)
+        var nameEndIndex = s.IndexOfAny([NameSeparator, OriginSeparator]);
+        if (nameEndIndex < 0)
         {
-            var origin = s.Substring(originStartIndex + 1);
-            var name = s.Substring(0, nameEndIndex);
-            result = new Source(origin, s.Substring(nameEndIndex + 1, originStartIndex - nameEndIndex - 1), name);
+            result = new Source(string.Empty, string.Empty, s);
             return true;
         }
 
-        result = new Source(string.Empty, string.Empty, s);
+        var path = string.Empty;
+        var originStartIndex = nameEndIndex;
+        if (s[nameEndIndex] == NameSeparator)
+        {
+            originStartIndex = s.IndexOf(OriginSeparator, nameEndIndex + 1);
+            path = originStartIndex < 0 ? s.Substring(nameEndIndex + 1) : s.Substring(nameEndIndex + 1, originStartIndex - nameEndIndex - 1);
+        }
+
+        var origin = originStartIndex < 0 ? string.Empty : s.Substring(originStartIndex + 1);
+        result = new Source(origin, path, s.Substring(0, nameEndIndex));
         return true;
     }
 
@@ -92,8 +98,7 @@ public sealed record Source(string Origin, string Path, string Name) : IParsable
     /// Appends this <see cref="Source"/> to the specified <see cref="StringBuilder"/>.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider)
+    public void AppendInto(StringBuilder stringBuilder)
     {
         stringBuilder.Append(this.Name);
         if (!string.IsNullOrEmpty(this.Path))
@@ -116,7 +121,7 @@ public sealed record Source(string Origin, string Path, string Name) : IParsable
     public override string ToString()
     {
         var stringBuilder = new StringBuilder();
-        this.AppendInto(stringBuilder, CultureInfo.CurrentCulture);
+        this.AppendInto(stringBuilder);
         return stringBuilder.ToString();
     }
 
@@ -124,6 +129,7 @@ public sealed record Source(string Origin, string Path, string Name) : IParsable
     /// Tries to get the type for the <see cref="Source"/>.
     /// </summary>
     /// <returns>A result containing the type if successful.</returns>
+    [RequiresUnreferencedCode(TrimmingMessages.ResolvesTypesByName)]
     public R<Type> TryGetType()
     {
         var knownType = TargetEvaluator.TryGetKnownType(this.Name);
@@ -132,7 +138,8 @@ public sealed record Source(string Origin, string Path, string Name) : IParsable
             return knownType;
         }
 
-        var type = Type.GetType($"{this.Path}.{this.Name}, {this.Origin}");
+        var typeName = string.IsNullOrEmpty(this.Path) ? this.Name : $"{this.Path}.{this.Name}";
+        var type = Type.GetType(string.IsNullOrEmpty(this.Origin) ? typeName : $"{typeName}, {this.Origin}");
         return R.From(type);
     }
 }

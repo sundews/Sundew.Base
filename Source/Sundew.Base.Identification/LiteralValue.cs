@@ -23,12 +23,17 @@ public sealed partial record LiteralValue(string Value) : IValue
     public const string Null = "null";
 
     /// <summary>
+    /// Stands for an empty string in the text of an <see cref="ArrayValue"/>, where nothing at all would mean no item.
+    /// It is read as a <see cref="ScalarValue"/> with an empty string.
+    /// </summary>
+    public const string Empty = "empty";
+
+    /// <summary>
     /// Appends the content of the literal value into the string builder.
     /// </summary>
     /// <param name="stringBuilder">The string builder.</param>
-    /// <param name="formatProvider">The format provider.</param>
     /// <param name="appendOptions">The append options.</param>
-    public void AppendInto(StringBuilder stringBuilder, IFormatProvider formatProvider, AppendOptions appendOptions)
+    public void AppendInto(StringBuilder stringBuilder, AppendOptions appendOptions)
     {
         stringBuilder
             .Append(Grammar.LiteralSeparator)
