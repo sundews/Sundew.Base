@@ -54,20 +54,15 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     }
 
     /// <summary>
-    /// Gets an <see cref="Id"/> from the specified source and expression.
+    /// Gets an <see cref="Id"/> from the path, query and fragment of the specified uri, like <c>https://host/order?OrderId=42#Tab=2</c>.
+    /// The scheme and the host are ignored, and so is a slash at the end of the path.
     /// </summary>
     /// <param name="uri">The uri.</param>
     /// <param name="formatProvider">The format provider.</param>
     /// <returns>A new <see cref="Id"/>.</returns>
     public static R<Id, IIdError> From(Uri uri, IFormatProvider? formatProvider = null)
     {
-        var pathAndQuery = uri.PathAndQuery;
-        if (pathAndQuery.StartsWith('/'))
-        {
-            pathAndQuery = pathAndQuery.Substring(1);
-        }
-
-        return IdRouteParser.ParseId(pathAndQuery, formatProvider);
+        return IdRouteParser.ParseId(UriText.GetIdText(uri), formatProvider);
     }
 
     /// <summary>
@@ -164,6 +159,7 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
 
     /// <summary>
     /// Creates an Uri from this <see cref="Id"/>.
+    /// The uri is relative, like <c>/order?OrderId=42</c>.
     /// </summary>
     /// <returns>A new <see cref="Uri"/>.</returns>
     public Uri ToUri()
@@ -183,6 +179,7 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
 
     /// <summary>
     /// Creates an Uri from this <see cref="Id"/>.
+    /// The scheme is <c>https</c>.
     /// </summary>
     /// <param name="host">The host.</param>
     /// <returns>A new <see cref="Uri"/>.</returns>
@@ -193,6 +190,7 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
 
     /// <summary>
     /// Create an Uri from this <see cref="Id"/>.
+    /// The scheme is <c>https</c>.
     /// </summary>
     /// <param name="host">The host.</param>
     /// <param name="port">The port.</param>
@@ -227,26 +225,16 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
 
     /// <summary>
     /// Create an Uri from this <see cref="Id"/>.
+    /// Without a scheme and a host the uri is relative, without only a scheme it is <c>https</c>.
     /// </summary>
     /// <param name="scheme">The scheme.</param>
     /// <param name="userInfo">The user info.</param>
     /// <param name="host">The host.</param>
-    /// <param name="port">The port.</param>
+    /// <param name="port">The port, 0 leaves it out.</param>
     /// <returns>A new <see cref="Uri"/>.</returns>
     public Uri ToUri(string? scheme, string? userInfo, string? host, int port)
     {
-        var pathPrefix = string.Empty;
-        if (string.IsNullOrEmpty(host))
-        {
-            pathPrefix = @"///";
-        }
-
-        var uriBuilder = new UriBuilder(scheme, host, port, pathPrefix + this.ToString())
-        {
-            UserName = userInfo,
-        };
-
-        return uriBuilder.Uri;
+        return UriText.Create(scheme, userInfo, host, port, [this]);
     }
 
     /// <summary>
@@ -255,24 +243,7 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     /// <param name="stringBuilder">The string builder.</param>
     public void AppendInto(StringBuilder stringBuilder)
     {
-        this.Source.AppendInto(stringBuilder);
-        if (this.Path.HasValue)
-        {
-            stringBuilder.Append(Path.Separator);
-            this.Path.AppendInto(stringBuilder);
-        }
-
-        if (this.Arguments.HasValue)
-        {
-            stringBuilder.Append(Grammar.ArgumentsSeparator);
-            this.Arguments.AppendInto(stringBuilder, new AppendOptions(true));
-        }
-
-        if (this.Fragment.HasValue)
-        {
-            stringBuilder.Append(Grammar.FragmentSeparator);
-            this.Fragment.AppendInto(stringBuilder, new AppendOptions(true));
-        }
+        this.AppendInto(stringBuilder, Grammar.FragmentSeparator);
     }
 
     /// <summary>
@@ -327,5 +298,27 @@ public sealed record Id(Source Source, Path? Path, Arguments? Arguments = null, 
     public R<Type> TryGetTargetContainingType(IFormatProvider? formatProvider = null)
     {
         return TargetEvaluator.GetDeclaringType(this.Source, this.Path, formatProvider);
+    }
+
+    internal void AppendInto(StringBuilder stringBuilder, char fragmentSeparator)
+    {
+        this.Source.AppendInto(stringBuilder);
+        if (this.Path.HasValue)
+        {
+            stringBuilder.Append(Path.Separator);
+            this.Path.AppendInto(stringBuilder);
+        }
+
+        if (this.Arguments.HasValue)
+        {
+            stringBuilder.Append(Grammar.ArgumentsSeparator);
+            this.Arguments.AppendInto(stringBuilder, new AppendOptions(true));
+        }
+
+        if (this.Fragment.HasValue)
+        {
+            stringBuilder.Append(fragmentSeparator);
+            this.Fragment.AppendInto(stringBuilder, new AppendOptions(true));
+        }
     }
 }

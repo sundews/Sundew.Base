@@ -24,7 +24,7 @@ internal static class IdRouteParser
         var sourcePathLexerRule = new RegexLexerRule<Tokens>(Tokens.SourcePath, new Regex(@"[^~$/?#>]+", RegexOptions.Compiled));
         var sourceOriginLexerRule = new RegexLexerRule<Tokens>(Tokens.SourceOrigin, new Regex(@"[^~$/?#>]*", RegexOptions.Compiled));
         var segmentNameLexerRule = new RegexLexerRule<Tokens>(Tokens.PathSegmentName, new Regex(@"[^~$/?#(>]+", RegexOptions.Compiled));
-        var argumentNameLexerRule = new RegexLexerRule<Tokens>(Tokens.ArgumentName, new Regex(@"\G[^!=(]+", RegexOptions.Compiled));
+        var argumentNameLexerRule = new RegexLexerRule<Tokens>(Tokens.ArgumentName, new Regex(@"\G[^!=(&>#),\[\]]+", RegexOptions.Compiled));
         var valueIdMetadataLexerRule = new RegexLexerRule<Tokens>(Tokens.ValueIdMetadata, new Regex("[^=]+", RegexOptions.Compiled));
         var valueIdValueLexerRule = new RegexLexerRule<Tokens>(Tokens.ValueIdValue, new Regex(@"[^),\]&\#>]+", RegexOptions.Compiled));
         var fragmentLexerRule = new RegexLexerRule<Tokens>(Tokens.Fragment, new Regex(@"[^),\]&]+", RegexOptions.Compiled));

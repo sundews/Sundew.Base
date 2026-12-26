@@ -9,8 +9,10 @@ namespace Sundew.Base.Identification;
 
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Sundew.Base.Collections.Immutable;
 using Sundew.Base.Identification.Parsing;
+using Sundew.Base.Text;
 
 /// <summary>
 /// Represents a route consisting of a path of <see cref="Id"/>.
@@ -32,7 +34,7 @@ public sealed record IdRoute(ValueList<Id> Path) : IParsable<IdRoute>
             return result;
         }
 
-        throw new FormatException($"The string: {s} is not a valid {nameof(Id)}");
+        throw new FormatException($"The string: {s} is not a valid {nameof(IdRoute)}");
     }
 
     /// <summary>
@@ -45,5 +47,60 @@ public sealed record IdRoute(ValueList<Id> Path) : IParsable<IdRoute>
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, [MaybeNullWhen(false)] out IdRoute result)
     {
         return IdRouteParser.ParseIdRoute(s, provider).TryGet(out result, out _);
+    }
+
+    /// <summary>
+    /// Gets an <see cref="IdRoute"/> from an uri created with <see cref="ToUri(string?, string?, int)"/>, or from an uri with a single <see cref="Id"/>.
+    /// The scheme and the host are ignored, and so is a slash at the end of the path.
+    /// </summary>
+    /// <param name="uri">The uri.</param>
+    /// <param name="formatProvider">The format provider.</param>
+    /// <returns>A new <see cref="IdRoute"/>.</returns>
+    public static R<IdRoute, IIdRouteError> From(Uri uri, IFormatProvider? formatProvider = null)
+    {
+        return IdRouteParser.ParseIdRoute(UriText.GetIdRouteText(uri), formatProvider);
+    }
+
+    /// <summary>
+    /// Creates an Uri from this <see cref="IdRoute"/>.
+    /// </summary>
+    /// <param name="scheme">The scheme.</param>
+    /// <returns>A new <see cref="Uri"/>.</returns>
+    public Uri ToUriWithScheme(string? scheme)
+    {
+        return this.ToUri(scheme, null);
+    }
+
+    /// <summary>
+    /// Creates an Uri from this <see cref="IdRoute"/>.
+    /// The ids are separated by <c>;</c>, and the fragments of all but the last id start with <c>@</c>, for example <c>https://host/shell;order?OrderId=42@Tab=2;details/Lines?LineId=7#Offset=3</c>.
+    /// </summary>
+    /// <param name="scheme">The scheme.</param>
+    /// <param name="host">The host.</param>
+    /// <param name="port">The port, 0 leaves it out.</param>
+    /// <returns>A new <see cref="Uri"/>.</returns>
+    public Uri ToUri(string? scheme, string? host, int port = 0)
+    {
+        return UriText.Create(scheme, null, host, port, this.Path);
+    }
+
+    /// <summary>
+    /// Appends this <see cref="IdRoute"/> to the specified <see cref="StringBuilder"/>.
+    /// </summary>
+    /// <param name="stringBuilder">The string builder.</param>
+    public void AppendInto(StringBuilder stringBuilder)
+    {
+        stringBuilder.AppendItems(this.Path, (builder, id) => id.AppendInto(builder), Grammar.IdSeparator);
+    }
+
+    /// <summary>
+    /// Creates a string representation of the <see cref="IdRoute"/>.
+    /// </summary>
+    /// <returns>A string.</returns>
+    public override string ToString()
+    {
+        var stringBuilder = new StringBuilder();
+        this.AppendInto(stringBuilder);
+        return stringBuilder.ToString();
     }
 }
